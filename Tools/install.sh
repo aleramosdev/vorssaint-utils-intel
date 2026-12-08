@@ -129,8 +129,14 @@ echo "✓ Installed $TARGET"
 
 # 4. Optional stable local signing so TCC permissions survive future updates.
 if (( STABLE )); then
-    SETUP="${0:A:h}/setup-signing.sh"
-    [[ -x "$SETUP" || -f "$SETUP" ]] || die "--stable-signing requires Tools/setup-signing.sh next to this script."
+    SCRIPT_DIR="${0:A:h}"
+    SETUP="$SCRIPT_DIR/setup-signing.sh"
+    if [[ ! -f "$SETUP" ]]; then
+        SETUP="$WORK/setup-signing.sh"
+        echo "▸ Fetching setup-signing.sh from $REPO…"
+        curl -fsSL "https://raw.githubusercontent.com/$REPO/main/Tools/setup-signing.sh" -o "$SETUP" \
+            || die "could not download Tools/setup-signing.sh from $REPO."
+    fi
     echo "▸ Preparing local signing identity ($IDENTITY)…"
     zsh "$SETUP"
     security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN" 2>/dev/null || true

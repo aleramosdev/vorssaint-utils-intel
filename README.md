@@ -188,17 +188,26 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 
 ## Install
 
+### Recommended: One-line CLI installer with stable local signing (preserves macOS permissions & Fan Control across updates)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/aleramosdev/vorssaint-utils-intel/main/Tools/install.sh | zsh -s -- --stable-signing
+```
+
+### Manual DMG install
+
 Grab the Universal DMG from the [Releases Page](https://github.com/aleramosdev/vorssaint-utils-intel/releases):
 
 1. Download `Vorssaint-<version>.dmg` (and optionally verify with `shasum -a 256 -c Vorssaint-<version>.dmg.sha256`).
 2. Open the disk image and drag **Vorssaint** into your **Applications** folder.
-3. Launch Vorssaint. All future updates are checked and installed automatically directly through this fork's releases.
+3. Launch Vorssaint. If macOS Gatekeeper displays *"Apple could not verify Vorssaint"* (community builds without a paid Apple Developer ID are not Apple-notarized), open **System Settings → Privacy & Security → Open Anyway**, or clear the download quarantine attribute with:
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Vorssaint.app
+   ```
+4. All future updates are checked and installed automatically directly through this fork's releases.
 
-### CLI installer with stable local signing (preserves macOS permissions across updates)
-
-```sh
-./Tools/install.sh --stable-signing
-```
+> [!TIP]
+> **For maintainers with an Apple Developer Program account:** configure the GitHub Actions secrets `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD`, `NOTARY_API_KEY_P8`, `NOTARY_KEY_ID`, and `NOTARY_ISSUER_ID` to automatically sign and Apple-notarize every Universal 2 release DMG.
 
 ## What you need
 

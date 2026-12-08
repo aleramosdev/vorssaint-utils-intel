@@ -791,8 +791,10 @@ struct UtilitiesSection: View {
     private func itemView(_ item: UtilityPanelItem, editing: Bool) -> some View {
         switch item {
         case .homebrew:
-            UtilityActionButton(title: l10n.s.homebrewName,
-                                caption: l10n.s.homebrewEnableCaption,
+            let usesMacPortsOnly = HomebrewManager.shared.brewPath == nil && MacPortsManager.shared.portPath != nil
+            let mp = MacPortsStrings.localized(l10n.language)
+            UtilityActionButton(title: usesMacPortsOnly ? mp.name : l10n.s.homebrewName,
+                                caption: usesMacPortsOnly ? mp.panelCaption : l10n.s.homebrewEnableCaption,
                                 systemImage: "shippingbox",
                                 isEditing: editing,
                                 showsDragHandle: true,

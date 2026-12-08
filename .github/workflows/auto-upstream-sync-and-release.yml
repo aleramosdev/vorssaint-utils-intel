@@ -53,7 +53,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_UPSTREAM_TAG: ${{ github.event.inputs.upstream_tag }}
           INPUT_FORCE: ${{ github.event.inputs.force }}
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          NOTARY_API_KEY_P8: ${{ secrets.NOTARY_API_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           git config --unset-all http.https://github.com/.extraheader 2>/dev/null || true
-          chmod +x Tools/sync-and-release.sh
+          chmod +x Tools/sync-and-release.sh Tools/ci-setup-signing.sh Tools/notarize.sh
           ./Tools/sync-and-release.sh

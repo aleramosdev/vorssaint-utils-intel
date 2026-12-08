@@ -53,12 +53,54 @@ swift -module-cache-path build/module-cache "${SDK_COMPAT_FLAGS[@]}" Tools/MakeD
 
 echo "▸ Staging DMG contents…"
 STAGING="$(mktemp -d)"
-ditto "$APP" "$STAGING/$APP_NAME.app"
+ditto --noextattr --noqtn "$APP" "$STAGING/$APP_NAME.app"
 xattr -cr "$STAGING/$APP_NAME.app"
 codesign --verify --deep --strict "$STAGING/$APP_NAME.app"
+if [[ -d "$STAGING/$APP_NAME.app/Contents/PlugIns/VorssaintFinderNewFile.appex" ]]; then
+    codesign --verify --strict "$STAGING/$APP_NAME.app/Contents/PlugIns/VorssaintFinderNewFile.appex"
+fi
 ln -s /Applications "$STAGING/Applications"
 mkdir "$STAGING/.background"
 cp build/dmg-background.png "$STAGING/.background/background.png"
+
+DEVID="$(security find-identity -v -p codesigning 2>/dev/null \
+    | grep 'Developer ID Application' \
+    | head -1 \
+    | sed -E 's/.*"(.*)".*/\1/' || true)"
+
+if [[ -z "$DEVID" ]]; then
+    cat > "$STAGING/First Launch (README).txt" <<'EOF'
+Vorssaint Utils — Universal 2 Community Edition (Apple Silicon & Intel)
+======================================================================
+
+This community build is compiled natively for Apple Silicon (arm64) and Intel (x86_64)
+without a paid Apple Developer ID notarization certificate. Because of this, macOS
+Gatekeeper may warn on first launch that Apple cannot verify the app.
+
+Option 1 — Allow in macOS Settings (after dragging Vorssaint.app to Applications):
+  1. Drag Vorssaint.app into the Applications folder.
+  2. Open Vorssaint once (if macOS blocks it, click Done / OK).
+  3. Open System Settings -> Privacy & Security -> scroll down -> click "Open Anyway".
+  Or run in Terminal:
+     xattr -dr com.apple.quarantine /Applications/Vorssaint.app
+
+Option 2 — Recommended one-line installer (clears quarantine + stable local signing so
+Accessibility, Screen Recording & Fan Control permissions survive future updates):
+  curl -fsSL https://raw.githubusercontent.com/aleramosdev/vorssaint-utils-intel/main/Tools/install.sh | zsh -s -- --stable-signing
+
+--- Português ---
+Esta edição comunitária Universal 2 (Apple Silicon e Intel) não possui certificado pago
+de notarização Apple Developer ID; por isso o macOS pode exibir o aviso de "não verificado
+pela Apple" na primeira abertura.
+
+Opção 1: Arraste Vorssaint.app para Aplicativos, tente abrir uma vez e vá em
+Ajustes do Sistema -> Privacidade e Segurança -> "Abrir Mesmo Assim"
+(ou execute no Terminal: xattr -dr com.apple.quarantine /Applications/Vorssaint.app).
+
+Opção 2 (recomendada — preserva permissões entre atualizações e ativa Fan Control):
+  curl -fsSL https://raw.githubusercontent.com/aleramosdev/vorssaint-utils-intel/main/Tools/install.sh | zsh -s -- --stable-signing
+EOF
+fi
 
 echo "▸ Creating writable image…"
 WORK="$(mktemp -d)"
@@ -145,7 +187,14 @@ echo "▸ Compressing…"
 mkdir -p dist
 rm -f "$OUT"
 hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$OUT" -quiet
-codesign -s - --force "$OUT" 2>/dev/null || true
+xattr -cr "$OUT" 2>/dev/null || true
+if [[ -n "$DEVID" ]]; then
+    echo "▸ Signing DMG with Developer ID: $DEVID"
+    codesign --force --timestamp --sign "$DEVID" "$OUT"
+    codesign --verify --strict "$OUT"
+else
+    echo "  community DMG left without ad-hoc container signature (prevents macOS Gatekeeper mount block)"
+fi
 (cd dist && shasum -a 256 "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 
 echo "✓ DMG ready: $OUT"

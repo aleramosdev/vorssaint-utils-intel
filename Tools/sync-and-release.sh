@@ -192,7 +192,13 @@ if [[ -n "$(git status --porcelain Resources/Info.plist Tests/SwitcherModelFeatu
     git commit -m "chore: align bundle version to $VERSION" || true
 fi
 
-# 5. Build Universal 2 Binaries (arm64 & x86_64)
+# 5. Optional Apple Developer ID signing setup (no-op if secrets are unset)
+if [[ -f "Tools/ci-setup-signing.sh" ]]; then
+    echo "▸ Checking release signing credentials…"
+    ./Tools/ci-setup-signing.sh
+fi
+
+# 5b. Build Universal 2 Binaries (arm64 & x86_64)
 echo "▸ Compiling Universal 2 binaries (Apple Silicon & Intel)..."
 ./build.sh
 
@@ -214,7 +220,13 @@ echo "▸ Running unit test suite…"
 ./build.sh --test
 echo "✓ Unit tests passed."
 
-# 9. Package DMG
+# 9. Optional App Notarization + Package DMG (+ optional DMG Notarization)
+NOTARIZED=false
+if [[ -f "Tools/notarize.sh" && -n "${NOTARY_API_KEY_P8:-}" && -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" ]]; then
+    echo "▸ Notarizing staged app bundle…"
+    ./Tools/notarize.sh build/stage/Vorssaint.app
+fi
+
 echo "▸ Packaging DMG installer…"
 ./Tools/make-dmg.sh
 if [[ -f "dist/Vorssaint-${VERSION}.dmg" ]]; then
@@ -225,6 +237,12 @@ fi
 if [[ -z "$DMG_PATH" || ! -f "$DMG_PATH" ]]; then
     echo "❌ DMG file not found in dist/" >&2
     exit 1
+fi
+if [[ -f "Tools/notarize.sh" && -n "${NOTARY_API_KEY_P8:-}" && -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" ]]; then
+    echo "▸ Notarizing and stapling DMG…"
+    ./Tools/notarize.sh "$DMG_PATH"
+    (cd "$(dirname "$DMG_PATH")" && shasum -a 256 "$(basename "$DMG_PATH")" > "$(basename "$DMG_PATH").sha256")
+    NOTARIZED=true
 fi
 echo "✓ DMG created: $DMG_PATH ($(du -h "$DMG_PATH" | cut -f1))"
 
@@ -257,6 +275,20 @@ if [[ "$UPSTREAM_BODY" == *"Not Found"* || "$UPSTREAM_BODY" == *"API rate limit"
     UPSTREAM_BODY=""
 fi
 
+if [[ "$NOTARIZED" == "true" ]]; then
+    GATEKEEPER_NOTE="Signed with an Apple Developer ID and notarized by Apple, so it downloads and opens normally on macOS."
+else
+    GATEKEEPER_NOTE=$(cat <<'NOTE'
+#### Installing without Gatekeeper warnings / Instalação no macOS 15–26
+Community builds without a paid Apple Developer ID are not Apple-notarized. Use the recommended one-line installer (verifies SHA-256, removes quarantine, and applies stable local signing so Accessibility, Screen Recording and Fan Control persist across updates):
+```sh
+curl -fsSL https://raw.githubusercontent.com/aleramosdev/vorssaint-utils-intel/main/Tools/install.sh | zsh -s -- --stable-signing
+```
+Or if installing manually from the `.dmg`, drag **Vorssaint.app** to **Applications**, try opening it once, and approve it in **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/Vorssaint.app`).
+NOTE
+)
+fi
+
 RELEASE_NOTES=$(cat <<EOF
 ### 🚀 Vorssaint Utils $TAG — Universal 2 Edition (Apple Silicon & Intel)
 
@@ -266,8 +298,10 @@ Native Universal 2 build for **Apple Silicon** (\`arm64\`) and **Intel** (\`x86_
 #### Highlights / Destaques
 - **Universal 2 Binaries:** Native dual-slice \`arm64\` + \`x86_64\` binaries for the app, Finder New File extension (\`VorssaintFinderNewFile.appex\`), Fan Control helper, and Now Playing adapter, shipped with SHA-256 checksum verification (\`Vorssaint-${VERSION}.dmg.sha256\`).
 - **Intel Hardware & Reliability Fixes:** Unified Intel CPU/GPU SMC temperature discovery in System Monitor, \`--sensors\`, and Fan Control (\`TC0C\`–\`TCFC\`, \`TC0D\`–\`TC3D\`, \`TC0P\`, \`TCGC\`, \`TG*\`), dynamic local/Developer ID XPC signing for Fan Control helper, fixed x86_64 Lock Screen Dynamic Island space-level call, and improved non-admin Clamshell sudoers diagnostics.
-- **Intel Package Management (Homebrew & MacPorts) + Stable Installer:** Native MacPorts (\`/opt/local/bin/port\`) support for Intel Macs where Homebrew is unavailable, automatic Homebrew protection for blocked Intel source builds, Recommended/Optional update badges, and \`Tools/install.sh --stable-signing\` (including nested Finder extension re-signing) to preserve macOS permissions across upgrades.
+- **Intel Package Management (Homebrew & MacPorts) + Stable Installer:** Native MacPorts (\`/opt/local/bin/port\`) support with Requested/All/Outdated/Cleanup filters, dependency inspection, shell PATH setup and auto-refresh for Intel Macs where Homebrew is unavailable; automatic Homebrew protection for blocked Intel source builds; Recommended/Optional update badges; and \`Tools/install.sh --stable-signing\` (including nested Finder extension re-signing) to preserve macOS permissions across upgrades.
 - **Dynamic Island & UX Enhancements:** Camera/microphone privacy dots, Quiet Hours for passive notices, local Claude Code live hooks (sessions, approvals, plans & questions on \`127.0.0.1:47615\`), 1–95% typeable Keep Awake battery limit, smooth in-place Audio Priority drag reordering, Uninstaller footer polish, Window Edge Snap race fix, and optional post-update support popup suppression.
+
+${GATEKEEPER_NOTE}
 
 ---
 
