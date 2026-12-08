@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.9.1] - 2026-12-08
+
+### Summary
+Upgraded native MacPorts management with Requested/All/Outdated/Cleanup filters, clickable dependency inspection, shell PATH setup and automatic refresh, plus fixed DMG staging attributes, Gatekeeper container handling, one-line curl installation and optional Apple Developer ID notarization in CI.
+
+### Added
+- MacPorts package manager now supports Requested, All, Outdated and Cleanup (inactive + unused leaves) filters with live counts, instant local filtering, cancelable relevance-ranked catalog search, clickable library/runtime dependencies, available variants, copyable commands, security update badges, shell PATH configuration and automatic refresh after Terminal actions.
+- Automated Universal Sync & Release workflow now automatically supports optional Apple Developer ID signing and notarization via GitHub Secrets (`SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD`, `NOTARY_API_KEY_P8`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`).
+
+### Fixed
+- Fixed DMG packaging in `Tools/make-dmg.sh` to strip `com.apple.provenance` extended attributes during staging, stop applying an ad-hoc container signature to un-notarized community DMGs (preventing Gatekeeper mount rejections on macOS 15–26), and include first-launch guidance inside community DMGs.
+- Fixed `Tools/install.sh --stable-signing` when piped via `curl ... | zsh` by automatically fetching `Tools/setup-signing.sh` when not present locally.
+
 ## [3.9.0] - 2026-12-08
 
 ### Summary
