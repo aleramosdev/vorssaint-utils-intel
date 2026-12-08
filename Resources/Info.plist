@@ -52,7 +52,9 @@
 			<key>CFBundleURLName</key>
 			<string>com.vorssaint.utils.finder-new-file</string>
 			<key>CFBundleURLSchemes</key>
-			<array><string>vorssaint-new-file</string></array>
+			<array>
+				<string>vorssaint-new-file</string>
+			</array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
@@ -87,20 +89,20 @@
 	<string>Vorssaint records your microphone only when you turn it on for a screen recording. The audio stays on your Mac unless you choose to create a temporary link.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>Vorssaint organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
-	<key>UTExportedTypeDeclarations</key>
-	<array>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.vorssaint.utils.finder-new-file.reorder</string>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-		</dict>
-	</array>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSRemovableVolumesUsageDescription</key>
 	<string>Vorssaint organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeIdentifier</key>
+			<string>com.vorssaint.utils.finder-new-file.reorder</string>
+		</dict>
+	</array>
 </dict>
 </plist>
