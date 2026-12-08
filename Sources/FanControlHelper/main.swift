@@ -631,7 +631,25 @@ private final class FanControlListenerDelegate: NSObject, NSXPCListenerDelegate 
 }
 
 private func runSelfTest() -> Bool {
+    let appleReq = FanControlIdentifiers.codeRequirement(
+        forIdentifier: "com.vorssaint.utils",
+        identity: .init(appleTeamID: "ABC1234567", leafCertificateSHA1: "deadbeef"),
+        isDevelopment: false
+    )
+    let localReq = FanControlIdentifiers.codeRequirement(
+        forIdentifier: "com.vorssaint.utils",
+        identity: .init(appleTeamID: nil, leafCertificateSHA1: "0123456789abcdef0123456789abcdef01234567"),
+        isDevelopment: false
+    )
+    let fallbackReq = FanControlIdentifiers.codeRequirement(
+        forIdentifier: "com.vorssaint.utils",
+        identity: nil,
+        isDevelopment: false
+    )
     guard FanControlIdentifiers.helperID.hasSuffix(".fan-control"),
+          appleReq == "anchor apple generic and certificate leaf[subject.OU] = \"ABC1234567\" and identifier \"com.vorssaint.utils\"",
+          localReq == "identifier \"com.vorssaint.utils\" and certificate leaf = H\"0123456789abcdef0123456789abcdef01234567\"",
+          fallbackReq == "anchor apple generic and certificate leaf[subject.OU] = \"\(FanControlIdentifiers.teamID)\" and identifier \"com.vorssaint.utils\"",
           FanControlPolicy.coolingDuration == 900,
           FanControlPolicy.validCoolingLevel(FanControlPolicy.defaultCoolingLevel),
           FanControlPolicy.validConfiguration(.curve([FanControlConfiguration.defaultCurve])),

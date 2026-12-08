@@ -60,6 +60,27 @@ struct NotchExtrasStrings {
     let claudeLiveConnected: String
     let suppressSupportPopupTitle: String
     let suppressSupportPopupCaption: String
+    // Claude Code Live Dynamic Island UI
+    let claudeLiveSectionTitle: String
+    let claudePlanTitle: String
+    let claudeOpenAction: String
+    let claudeKeepPlanningAction: String
+    let claudeApproveAction: String
+    let claudeWantsToUseFormat: String
+    let claudeNeedsYouTitle: String
+    let claudeDenyAction: String
+    let claudeAllowAction: String
+    let claudeDismissAction: String
+    let claudeAsksTitle: String
+    let claudeAnswerInAppAction: String
+    let claudeNextAction: String
+    let claudeWaitingStatus: String
+    let claudeDoneStatus: String
+    let claudeBringForwardAction: String
+    let claudeShowInFinderAction: String
+    let claudeOpenInVSCodeAction: String
+    let claudeCopyPathAction: String
+    let claudeCopyLastMessageAction: String
 
     static func localized(_ language: AppLanguage) -> NotchExtrasStrings {
         switch language {
@@ -79,7 +100,27 @@ struct NotchExtrasStrings {
                 claudeLiveDisconnect: "Desconectar",
                 claudeLiveConnected: "Hooks conectados",
                 suppressSupportPopupTitle: "Ocultar pop-up de apoio após atualizações",
-                suppressSupportPopupCaption: "Evita exibir automaticamente a tela de apoio ao projeto depois de instalar novas versões."
+                suppressSupportPopupCaption: "Evita exibir automaticamente a tela de apoio ao projeto depois de instalar novas versões.",
+                claudeLiveSectionTitle: "Claude Code ao vivo",
+                claudePlanTitle: "Plano do Claude",
+                claudeOpenAction: "Abrir",
+                claudeKeepPlanningAction: "Continuar planejando",
+                claudeApproveAction: "Aprovar",
+                claudeWantsToUseFormat: "Claude quer usar %@",
+                claudeNeedsYouTitle: "Claude precisa de você",
+                claudeDenyAction: "Negar",
+                claudeAllowAction: "Permitir",
+                claudeDismissAction: "Dispensar",
+                claudeAsksTitle: "Claude pergunta",
+                claudeAnswerInAppAction: "Responder no Claude",
+                claudeNextAction: "Próxima",
+                claudeWaitingStatus: "Aguardando você",
+                claudeDoneStatus: "Concluído",
+                claudeBringForwardAction: "Trazer janela para frente",
+                claudeShowInFinderAction: "Mostrar projeto no Finder",
+                claudeOpenInVSCodeAction: "Abrir projeto no VS Code",
+                claudeCopyPathAction: "Copiar caminho do projeto",
+                claudeCopyLastMessageAction: "Copiar última mensagem do Claude"
             )
         default:
             return NotchExtrasStrings(
@@ -97,7 +138,27 @@ struct NotchExtrasStrings {
                 claudeLiveDisconnect: "Disconnect",
                 claudeLiveConnected: "Hooks connected",
                 suppressSupportPopupTitle: "Hide post-update support popup",
-                suppressSupportPopupCaption: "Skip showing the automatic support invitation after installing future updates."
+                suppressSupportPopupCaption: "Skip showing the automatic support invitation after installing future updates.",
+                claudeLiveSectionTitle: "Claude Code Live",
+                claudePlanTitle: "Claude’s plan",
+                claudeOpenAction: "Open",
+                claudeKeepPlanningAction: "Keep planning",
+                claudeApproveAction: "Approve",
+                claudeWantsToUseFormat: "Claude wants to use %@",
+                claudeNeedsYouTitle: "Claude needs you",
+                claudeDenyAction: "Deny",
+                claudeAllowAction: "Allow",
+                claudeDismissAction: "Dismiss",
+                claudeAsksTitle: "Claude asks",
+                claudeAnswerInAppAction: "Answer in Claude instead",
+                claudeNextAction: "Next",
+                claudeWaitingStatus: "Waiting for you",
+                claudeDoneStatus: "Done",
+                claudeBringForwardAction: "Bring window forward",
+                claudeShowInFinderAction: "Show project in Finder",
+                claudeOpenInVSCodeAction: "Open project in VS Code",
+                claudeCopyPathAction: "Copy project path",
+                claudeCopyLastMessageAction: "Copy Claude’s last message"
             )
         }
     }

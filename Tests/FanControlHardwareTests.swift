@@ -25,7 +25,10 @@ enum FanControlHardwareContract {
         static var modelIdentifier: String? { SMCClient.current.modelIdentifier }
         static func currentPlatform() -> CPUTemperaturePlatform { .generic }
         static func isCPUTemperatureKey(_ name: String, platform: CPUTemperaturePlatform) -> Bool {
-            name.hasPrefix("TC")
+            name.hasPrefix("TC") && name != "TCGC" && !name.hasPrefix("TC0G")
+        }
+        static func isGPUTemperatureKey(_ name: String) -> Bool {
+            name.hasPrefix("Tg") || name.hasPrefix("TG") || name == "TCGC" || name.hasPrefix("TC0G")
         }
     }
 
@@ -426,5 +429,16 @@ enum FanControlHardwareContract {
         unverifiedState.readValue = { key, count, value in key == "F0Tg" && count > 1 ? nil : value }
         suite.expect(holdFailure(unverified, level: 75) == .unsafeControlState,
                      "an unreadable target after the writes requires immediate automatic recovery")
+
+        // Intel Macs expose GPU temperatures via TCGC (iGPU) and TG* (dGPU), not Apple Silicon Tg*.
+        let (intel, intelState) = fresh()
+        intelState.values["TC0P"] = 58
+        intelState.values["TCGC"] = 64
+        intelState.values["TG0P"] = 72
+        let intelSample = intel.readTemperatures()
+        suite.expect(intelSample.readings.first { $0.source == .hottestCPU }?.celsius == 58
+                        && intelSample.readings.first { $0.source == .hottestGPU }?.celsius == 72
+                        && !intelSample.gpuPoweredDown,
+                     "Intel CPU and GPU SMC keys (TC0P, TCGC, TG0P) feed Fan Control temperature readings")
     }
 }

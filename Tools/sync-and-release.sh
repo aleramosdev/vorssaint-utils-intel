@@ -5,8 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Ensure MacPorts binaries (e.g., gh on Intel macOS) are discoverable when run locally.
+if [[ -d "/opt/local/bin" && ":$PATH:" != *":/opt/local/bin:"* ]]; then
+    export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+fi
+
 UPSTREAM_REPO="${UPSTREAM_REPO:-vorssaint/vorssaint-utils}"
-CURRENT_REPO="${CURRENT_REPO:-alebypegasus/vorssaint-utils-intel}"
+CURRENT_REPO="${CURRENT_REPO:-${GITHUB_REPOSITORY:-aleramosdev/vorssaint-utils-intel}}"
 DRY_RUN=false
 CHECK_ONLY=false
 FORCE=false
@@ -141,11 +146,12 @@ if [[ -n "$SYNC_REF" ]]; then
     echo "▸ Merging $SYNC_REF into current branch…"
     if ! git merge --no-edit -X patience "$SYNC_REF" -m "chore(sync): sync upstream $SYNC_REF with Universal 2 support" 2>/dev/null; then
         echo "⚠️ Merge notice: resolving conflicts in build/workflow/version files…"
-        # Always keep our custom build scripts, DMG packager, installer, workflows, and fork README
-        git checkout --ours build.sh Tools/make-dmg.sh Tools/sync-and-release.sh Tools/install.sh .github/workflows/ README.md 2>/dev/null || true
+        # Always keep our custom DMG packager, sync/installer scripts, workflows, and fork README.
+        # Do NOT blindly keep build.sh so new upstream targets/tests trigger explicit review.
+        git checkout --ours Tools/make-dmg.sh Tools/sync-and-release.sh Tools/install.sh .github/workflows/ README.md 2>/dev/null || true
         # Take upstream CHANGELOG, Info.plist, and SwitcherModelFeatureTests before version alignment below
         git checkout --theirs CHANGELOG.md Resources/Info.plist Tests/SwitcherModelFeatureTests.swift 2>/dev/null || true
-        git add build.sh Tools/make-dmg.sh Tools/sync-and-release.sh Tools/install.sh .github/workflows/ README.md CHANGELOG.md Resources/Info.plist Tests/SwitcherModelFeatureTests.swift 2>/dev/null || true
+        git add Tools/make-dmg.sh Tools/sync-and-release.sh Tools/install.sh .github/workflows/ README.md CHANGELOG.md Resources/Info.plist Tests/SwitcherModelFeatureTests.swift 2>/dev/null || true
 
         UNRESOLVED=$(git diff --name-only --diff-filter=U || true)
         if [[ -n "$UNRESOLVED" ]]; then
@@ -153,7 +159,7 @@ if [[ -n "$SYNC_REF" ]]; then
             echo "$UNRESOLVED" >&2
             git merge --abort || true
             if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-                EXISTING_CONFLICT_ISSUE=$(gh issue list -R "$CURRENT_REPO" --state open --search "Upstream Sync Conflict" --json number --jq '.[0].number // empty' 2>/dev/null || true)
+                EXISTING_CONFLICT_ISSUE=$(gh issue list -R "$CURRENT_REPO" --state open --limit 100 --json number,title --jq '[.[] | select(.title | contains("Upstream Sync Conflict"))][0].number // empty' 2>/dev/null || true)
                 CONFLICT_BODY=$(printf 'Automated sync with upstream `%s` (target `%s`) encountered merge conflicts in:\n```\n%s\n```\nPlease resolve manually.' "$SYNC_REF" "$TAG" "$UNRESOLVED")
                 if [[ -n "$EXISTING_CONFLICT_ISSUE" ]]; then
                     gh issue comment "$EXISTING_CONFLICT_ISSUE" -R "$CURRENT_REPO" --body "$CONFLICT_BODY" || true
@@ -193,6 +199,7 @@ echo "▸ Compiling Universal 2 binaries (Apple Silicon & Intel)..."
 # 6. Verify Fat Binaries
 echo "▸ Verifying Universal 2 architecture..."
 lipo -info build/Vorssaint | grep -q "x86_64" && lipo -info build/Vorssaint | grep -q "arm64"
+lipo -info build/VorssaintFinderNewFile | grep -q "x86_64" && lipo -info build/VorssaintFinderNewFile | grep -q "arm64"
 lipo -info build/com.vorssaint.utils.fan-control | grep -q "x86_64" && lipo -info build/com.vorssaint.utils.fan-control | grep -q "arm64"
 lipo -info build/libVorssaintNowPlaying.dylib | grep -q "x86_64" && lipo -info build/libVorssaintNowPlaying.dylib | grep -q "arm64"
 echo "✓ All binaries confirmed as Universal 2 (arm64 + x86_64)."
@@ -257,9 +264,9 @@ Native Universal 2 build for **Apple Silicon** (\`arm64\`) and **Intel** (\`x86_
 *Versão nativa Universal 2 para Macs **Apple Silicon** (\`arm64\`) e **Intel** (\`x86_64\`), sincronizada com o projeto upstream.*
 
 #### Highlights / Destaques
-- **Universal 2 Binaries:** Native dual-slice \`arm64\` + \`x86_64\` binaries for the app, Fan Control helper, and Now Playing adapter, shipped with SHA-256 checksum verification (\`Vorssaint-${VERSION}.dmg.sha256\`).
-- **Intel Hardware & Reliability Fixes:** Unified Intel CPU/GPU SMC temperature discovery (\`TC0C\`–\`TCFC\`, \`TC0D\`–\`TC3D\`, \`TC0P\`, \`TCGC\`, \`TG*\`), fixed x86_64 Lock Screen Dynamic Island space-level call, and improved non-admin Clamshell sudoers diagnostics.
-- **Intel Homebrew Protection & Stable Installer:** Automatically hides Intel updates blocked by outdated Xcode toolchains, adds Recommended/Optional update badges, and includes \`Tools/install.sh --stable-signing\` to preserve macOS permissions across upgrades.
+- **Universal 2 Binaries:** Native dual-slice \`arm64\` + \`x86_64\` binaries for the app, Finder New File extension (\`VorssaintFinderNewFile.appex\`), Fan Control helper, and Now Playing adapter, shipped with SHA-256 checksum verification (\`Vorssaint-${VERSION}.dmg.sha256\`).
+- **Intel Hardware & Reliability Fixes:** Unified Intel CPU/GPU SMC temperature discovery in System Monitor, \`--sensors\`, and Fan Control (\`TC0C\`–\`TCFC\`, \`TC0D\`–\`TC3D\`, \`TC0P\`, \`TCGC\`, \`TG*\`), dynamic local/Developer ID XPC signing for Fan Control helper, fixed x86_64 Lock Screen Dynamic Island space-level call, and improved non-admin Clamshell sudoers diagnostics.
+- **Intel Package Management (Homebrew & MacPorts) + Stable Installer:** Native MacPorts (\`/opt/local/bin/port\`) support for Intel Macs where Homebrew is unavailable, automatic Homebrew protection for blocked Intel source builds, Recommended/Optional update badges, and \`Tools/install.sh --stable-signing\` (including nested Finder extension re-signing) to preserve macOS permissions across upgrades.
 - **Dynamic Island & UX Enhancements:** Camera/microphone privacy dots, Quiet Hours for passive notices, local Claude Code live hooks (sessions, approvals, plans & questions on \`127.0.0.1:47615\`), 1–95% typeable Keep Awake battery limit, smooth in-place Audio Priority drag reordering, Uninstaller footer polish, Window Edge Snap race fix, and optional post-update support popup suppression.
 
 ---
@@ -286,7 +293,7 @@ else
 fi
 
 # Close stale upstream sync conflict issues once a release succeeds
-OPEN_CONFLICT_ISSUES=$(gh issue list -R "$CURRENT_REPO" --state open --search "Upstream Sync Conflict" --json number --jq '.[].number' 2>/dev/null || true)
+OPEN_CONFLICT_ISSUES=$(gh issue list -R "$CURRENT_REPO" --state open --limit 100 --json number,title --jq '.[] | select(.title | contains("Upstream Sync Conflict")) | .number' 2>/dev/null || true)
 for issue_num in ${(f)OPEN_CONFLICT_ISSUES}; do
     if [[ -n "$issue_num" ]]; then
         gh issue close "$issue_num" -R "$CURRENT_REPO" --comment "✅ Synced and released $TAG cleanly; closing stale conflict alert." >/dev/null 2>&1 || true

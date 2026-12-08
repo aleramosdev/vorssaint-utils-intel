@@ -493,6 +493,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/DockPreview/DockAutohideHold.swift
         Sources/Vorssaint/Services/SpacesOrder/SpacesOrderHold.swift
         Sources/Vorssaint/Services/Homebrew/HomebrewSupport.swift
+        Sources/Vorssaint/Services/MacPorts/MacPortsSupport.swift
         Sources/Vorssaint/Services/Homebrew/HomebrewEnvironment.swift
         Sources/Vorssaint/Services/Homebrew/HomebrewManager.swift
         Sources/Vorssaint/UI/MenuPanel/PanelHomebrewFilterPicker.swift
@@ -741,13 +742,31 @@ else
 fi
 
 echo "▸ Compiling Finder New File extension…"
-swiftc -O -parse-as-library -application-extension -emit-executable \
-    -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
-    Sources/FinderNewFileExtension/FinderNewFileExtension.swift \
-    Sources/Vorssaint/Core/FinderNewFileSupport.swift \
-    Sources/Vorssaint/Core/FinderNewFileStrings.swift \
-    -framework AppKit -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain \
-    -o build/VorssaintFinderNewFile
+FINDER_EXT_SOURCES=(
+    Sources/FinderNewFileExtension/FinderNewFileExtension.swift
+    Sources/Vorssaint/Core/FinderNewFileSupport.swift
+    Sources/Vorssaint/Core/FinderNewFileStrings.swift
+)
+if (( DEV )); then
+    swiftc -O -parse-as-library -application-extension -emit-executable \
+        -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+        "${FINDER_EXT_SOURCES[@]}" \
+        -framework AppKit -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain \
+        -o build/VorssaintFinderNewFile
+else
+    swiftc -O -parse-as-library -application-extension -emit-executable \
+        -target "arm64-apple-macosx14.0" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+        "${FINDER_EXT_SOURCES[@]}" \
+        -framework AppKit -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain \
+        -o build/VorssaintFinderNewFile_arm64
+    swiftc -O -parse-as-library -application-extension -emit-executable \
+        -target "x86_64-apple-macosx14.0" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+        "${FINDER_EXT_SOURCES[@]}" \
+        -framework AppKit -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain \
+        -o build/VorssaintFinderNewFile_x86_64
+    lipo -create -output build/VorssaintFinderNewFile \
+        build/VorssaintFinderNewFile_arm64 build/VorssaintFinderNewFile_x86_64
+fi
 
 echo "▸ Compiling protected fan helper…"
 HELPER_SOURCES=(

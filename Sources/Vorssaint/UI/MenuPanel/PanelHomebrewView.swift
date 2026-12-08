@@ -9,7 +9,9 @@ struct PanelHomebrewView: View {
 
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var homebrew = HomebrewManager.shared
+    @ObservedObject private var macports = MacPortsManager.shared
     @Environment(\.notchPresentation) private var inNotch
+    @State private var backend: PackageManagerBackend = HomebrewManager.shared.brewPath == nil && MacPortsManager.shared.portPath != nil ? .macports : .homebrew
     @State private var query = ""
     @State private var searchKind: HomebrewPackageKind = .cask
     @State private var mode: PanelHomebrewMode = .search
@@ -21,7 +23,18 @@ struct PanelHomebrewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            if homebrew.brewPath == nil {
+            if macports.portPath != nil {
+                let mp = MacPortsStrings.localized(l10n.language)
+                Picker("", selection: $backend) {
+                    Text(mp.backendHomebrew).tag(PackageManagerBackend.homebrew)
+                    Text(mp.backendMacPorts).tag(PackageManagerBackend.macports)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+            }
+            if backend == .macports && macports.portPath != nil {
+                PanelMacPortsView()
+            } else if homebrew.brewPath == nil {
                 missingState
             } else {
                 modePicker
@@ -41,10 +54,17 @@ struct PanelHomebrewView: View {
                 errorBanner
                 detailCard
             }
-            operationCard
+            if backend == .homebrew {
+                operationCard
+            }
         }
         .onAppear {
-            if homebrew.installed.isEmpty {
+            if homebrew.brewPath == nil && macports.portPath != nil {
+                backend = .macports
+            }
+            if backend == .macports {
+                if macports.installed.isEmpty { macports.refreshInstalled() }
+            } else if homebrew.installed.isEmpty {
                 homebrew.refreshInstalled()
             }
         }
@@ -75,8 +95,10 @@ struct PanelHomebrewView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Label(l10n.s.homebrewName, systemImage: "shippingbox")
+        let mp = MacPortsStrings.localized(l10n.language)
+        return HStack(spacing: 8) {
+            Label(backend == .macports && macports.portPath != nil ? mp.name : l10n.s.homebrewName,
+                  systemImage: "shippingbox")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
             Button(action: onClose) {
@@ -124,12 +146,32 @@ struct PanelHomebrewView: View {
             }
             Button {
                 homebrew.refreshInstalled()
+                macports.refreshInstalled()
             } label: {
                 Label(l10n.s.homebrewRefresh, systemImage: "arrow.clockwise")
                     .font(.system(size: 11, weight: .medium))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            if macports.portPath == nil {
+                let mp = MacPortsStrings.localized(l10n.language)
+                Divider()
+                Text(mp.intelAlternativeTitle)
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(mp.intelAlternativeBody)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    macports.openInstallPage()
+                } label: {
+                    Label(mp.downloadMacPorts, systemImage: "arrow.down.circle")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
         }
         .frame(maxWidth: .infinity)
         .panelCard()

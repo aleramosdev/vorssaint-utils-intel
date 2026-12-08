@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-08
+
+### Summary
+Synced with upstream Vorssaint 3.4.6 (Finder New File native extension, audio-only Screen Recorder, Dynamic Island swipe navigation and glass style, Calendar meeting join, Command Bar file drag & emoji grid, UDP Port Manager), with full Universal 2 (Apple Silicon & Intel) support, native MacPorts package management, Intel Fan Control fixes, and repository migration to aleramosdev/vorssaint-utils-intel.
+
+### Added
+- Native MacPorts (/opt/local/bin/port) support in Package Management alongside Homebrew, including installed list, outdated detection, catalog search, port details and safe Terminal actions for Intel Macs.
+- Universal 2 (arm64 + x86_64) compilation and signing for the Finder New File extension (VorssaintFinderNewFile.appex), including stable local re-signing in Tools/install.sh --stable-signing.
+
+### Fixed
+- Fan Control now uses unified Intel GPU SMC temperature discovery (TCGC, TG*, TC0G*) alongside Apple Silicon Tg* sensors.
+- Fan Control helper XPC code-signing requirements now dynamically match the running build's Apple Developer ID or local stable signing certificate instead of hardcoding the upstream Team ID.
+- Updated in-app updater, repository links, installer and automated sync tooling from alebypegasus/vorssaint-utils-intel to aleramosdev/vorssaint-utils-intel, preventing duplicate sync-conflict issues.
+- Localized all Claude Code Live Dynamic Island prompts and context menu labels across English and Portuguese.
+
 ## [3.4.6] - 2026-12-05
 
 ### Summary

@@ -56,6 +56,7 @@ struct MetricsTests {
             ("app-management", {
                 AppManagementFeatureTests.run(suite)
                 DiskImageHomebrewTests.run(suite)
+                MacPortsFeatureTests.run(suite)
                 AppUsageMeasurementTests.run(suite)
             }),
             ("window-layout", { WindowLayoutFeatureTests.run(suite) }),

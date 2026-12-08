@@ -7,7 +7,7 @@
 #
 #   ./Tools/install.sh                     install the newest release
 #   ./Tools/install.sh --stable-signing    keep Accessibility & Screen Recording across updates
-#   ./Tools/install.sh --version v3.8.0
+#   ./Tools/install.sh --version v3.9.0
 #   ./Tools/install.sh --dest ~/Applications
 #
 # What it does, in order:
@@ -18,7 +18,7 @@
 #      created by Tools/setup-signing.sh so macOS TCC permissions survive future updates.
 set -euo pipefail
 
-REPO="${VORSSAINT_REPO:-alebypegasus/vorssaint-utils-intel}"
+REPO="${VORSSAINT_REPO:-aleramosdev/vorssaint-utils-intel}"
 APP_NAME="Vorssaint"
 BUNDLE_ID="com.vorssaint.utils"
 IDENTITY="Vorssaint Utils Signing"
@@ -136,6 +136,15 @@ if (( STABLE )); then
     security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN" 2>/dev/null || true
     HELPER="$TARGET/Contents/Library/LaunchServices/$BUNDLE_ID.fan-control"
     ADAPTER="$TARGET/Contents/Frameworks/libVorssaintNowPlaying.dylib"
+    FINDER_EXT="$TARGET/Contents/PlugIns/VorssaintFinderNewFile.appex"
+    if [[ -d "$FINDER_EXT" ]]; then
+        FINDER_ENT="$FINDER_EXT/Contents/Resources/Signing.entitlements"
+        if [[ -f "$FINDER_ENT" ]]; then
+            codesign --force --strip-disallowed-xattrs --entitlements "$FINDER_ENT" --sign "$IDENTITY" "$FINDER_EXT"
+        else
+            codesign --force --strip-disallowed-xattrs --sign "$IDENTITY" "$FINDER_EXT"
+        fi
+    fi
     [[ -f "$HELPER" ]]  && codesign --force --strip-disallowed-xattrs --identifier "$BUNDLE_ID.fan-control" --sign "$IDENTITY" "$HELPER"
     [[ -f "$ADAPTER" ]] && codesign --force --strip-disallowed-xattrs --identifier "$BUNDLE_ID.now-playing" --sign "$IDENTITY" "$ADAPTER"
     codesign --force --strip-disallowed-xattrs --sign "$IDENTITY" "$TARGET"

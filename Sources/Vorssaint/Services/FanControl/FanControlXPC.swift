@@ -2,10 +2,8 @@
 // Copyright (C) 2026 Vorssaint
 
 import Foundation
-#if VORSSAINT_DEVELOPMENT
 import Security
 import CryptoKit
-#endif
 
 enum FanControlIdentifiers {
     static let teamID = "3D485NHW29"
@@ -19,30 +17,50 @@ enum FanControlIdentifiers {
     static let helperID = "\(appBundleID).fan-control"
     static let plistName = "\(helperID).plist"
 
+    struct SigningIdentity: Equatable {
+        let appleTeamID: String?
+        let leafCertificateSHA1: String?
+    }
+
     static var appCodeRequirement: String {
-        #if VORSSAINT_DEVELOPMENT
-        guard let hash = self.currentLeafCertificateSHA1() else {
-            return "identifier \"\(appBundleID)\" and certificate leaf = H\"0000000000000000000000000000000000000000\""
-        }
-        return "identifier \"\(appBundleID)\" and certificate leaf = H\"\(hash)\""
-        #else
-        return "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\" and identifier \"\(appBundleID)\""
-        #endif
+        codeRequirement(forIdentifier: appBundleID, identity: currentSigningIdentity())
     }
 
     static var helperCodeRequirement: String {
-        #if VORSSAINT_DEVELOPMENT
-        guard let hash = self.currentLeafCertificateSHA1() else {
-            return "identifier \"\(helperID)\" and certificate leaf = H\"0000000000000000000000000000000000000000\""
+        codeRequirement(forIdentifier: helperID, identity: currentSigningIdentity())
+    }
+
+    /// Derives the XPC peer code-signing requirement from the running binary's
+    /// own signing identity:
+    /// - Apple Developer ID builds match their verified Apple Team ID;
+    /// - Locally signed builds (`--stable-signing` / dev) match their exact
+    ///   leaf certificate SHA-1 so the app and helper authenticate each other;
+    /// - Unsigned/ad-hoc builds fail closed instead of accepting arbitrary peers.
+    static func codeRequirement(forIdentifier identifier: String,
+                                identity: SigningIdentity?,
+                                isDevelopment: Bool = defaultIsDevelopment) -> String {
+        if isDevelopment {
+            let hash = identity?.leafCertificateSHA1 ?? "0000000000000000000000000000000000000000"
+            return "identifier \"\(identifier)\" and certificate leaf = H\"\(hash)\""
         }
-        return "identifier \"\(helperID)\" and certificate leaf = H\"\(hash)\""
+        if let team = identity?.appleTeamID, !team.isEmpty {
+            return "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\" and identifier \"\(identifier)\""
+        }
+        if let hash = identity?.leafCertificateSHA1, !hash.isEmpty {
+            return "identifier \"\(identifier)\" and certificate leaf = H\"\(hash)\""
+        }
+        return "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\" and identifier \"\(identifier)\""
+    }
+
+    private static var defaultIsDevelopment: Bool {
+        #if VORSSAINT_DEVELOPMENT
+        return true
         #else
-        return "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\" and identifier \"\(helperID)\""
+        return false
         #endif
     }
 
-    #if VORSSAINT_DEVELOPMENT
-    private static func currentLeafCertificateSHA1() -> String? {
+    private static func currentSigningIdentity() -> SigningIdentity? {
         var dynamicCode: SecCode?
         guard SecCodeCopySelf([], &dynamicCode) == errSecSuccess,
               let selfCode = dynamicCode else {
@@ -61,16 +79,30 @@ enum FanControlIdentifiers {
             return nil
         }
 
-        guard let certificates = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
-              let leaf = certificates.first else {
-            return nil
+        let leafSHA1: String?
+        if let certificates = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
+           let leaf = certificates.first {
+            let data = SecCertificateCopyData(leaf) as Data
+            let digest = Insecure.SHA1.hash(data: data)
+            leafSHA1 = digest.map { String(format: "%02x", $0) }.joined()
+        } else {
+            leafSHA1 = nil
         }
 
-        let data = SecCertificateCopyData(leaf) as Data
-        let digest = Insecure.SHA1.hash(data: data)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        var verifiedAppleTeam: String?
+        if let rawTeam = info[kSecCodeInfoTeamIdentifier as String] as? String,
+           !rawTeam.isEmpty {
+            var requirement: SecRequirement?
+            let reqString = "anchor apple generic and certificate leaf[subject.OU] = \"\(rawTeam)\""
+            if SecRequirementCreateWithString(reqString as CFString, [], &requirement) == errSecSuccess,
+               let requirement,
+               SecStaticCodeCheckValidity(staticSelfCode, [], requirement) == errSecSuccess {
+                verifiedAppleTeam = rawTeam
+            }
+        }
+
+        return SigningIdentity(appleTeamID: verifiedAppleTeam, leafCertificateSHA1: leafSHA1)
     }
-    #endif
 }
 
 @objc protocol FanControlXPCProtocol {

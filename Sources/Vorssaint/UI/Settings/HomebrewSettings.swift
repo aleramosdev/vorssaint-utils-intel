@@ -8,7 +8,9 @@ struct HomebrewSettings: View {
 
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var homebrew = HomebrewManager.shared
+    @ObservedObject private var macports = MacPortsManager.shared
     @AppStorage(DefaultsKey.homebrewGroupDependencies) private var homebrewGroupDependencies = true
+    @State private var backend: PackageManagerBackend = HomebrewManager.shared.brewPath == nil && MacPortsManager.shared.portPath != nil ? .macports : .homebrew
     @State private var query = ""
     @State private var searchKind: HomebrewPackageKind = .cask
     @State private var installedFilter = HomebrewInstalledFilter.all
@@ -22,7 +24,9 @@ struct HomebrewSettings: View {
                 .padding(.vertical, 12)
             Divider()
             Group {
-                if homebrew.brewPath == nil {
+                if backend == .macports && macports.portPath != nil {
+                    MacPortsSettingsContent()
+                } else if homebrew.brewPath == nil {
                     VStack(spacing: 0) {
                         missingState
                         operationLog
@@ -35,7 +39,12 @@ struct HomebrewSettings: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear {
-            if homebrew.installed.isEmpty {
+            if homebrew.brewPath == nil && macports.portPath != nil {
+                backend = .macports
+            }
+            if backend == .macports {
+                if macports.installed.isEmpty { macports.refreshInstalled() }
+            } else if homebrew.installed.isEmpty {
                 homebrew.refreshInstalled()
             }
         }
@@ -61,9 +70,21 @@ struct HomebrewSettings: View {
     }
 
     private var pageHeader: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(l10n.s.homebrewName, systemImage: "shippingbox")
+        let mp = MacPortsStrings.localized(l10n.language)
+        return HStack(spacing: 12) {
+            Label(backend == .macports && macports.portPath != nil ? mp.name : l10n.s.homebrewName,
+                  systemImage: "shippingbox")
                 .font(.system(size: 14, weight: .semibold))
+            Spacer(minLength: 0)
+            if macports.portPath != nil {
+                Picker("", selection: $backend) {
+                    Text(mp.backendHomebrew).tag(PackageManagerBackend.homebrew)
+                    Text(mp.backendMacPorts).tag(PackageManagerBackend.macports)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 210)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -644,8 +665,28 @@ struct HomebrewSettings: View {
             }
             Button {
                 homebrew.refreshInstalled()
+                macports.refreshInstalled()
             } label: {
                 Label(l10n.s.homebrewRefresh, systemImage: "arrow.clockwise")
+            }
+            if macports.portPath == nil {
+                let mp = MacPortsStrings.localized(l10n.language)
+                Divider().frame(maxWidth: 320).padding(.vertical, 4)
+                VStack(spacing: 6) {
+                    Text(mp.intelAlternativeTitle)
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(mp.intelAlternativeBody)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 360)
+                    Button {
+                        macports.openInstallPage()
+                    } label: {
+                        Label(mp.downloadMacPorts, systemImage: "arrow.down.circle")
+                    }
+                    .controlSize(.small)
+                }
             }
             Spacer()
         }

@@ -36,7 +36,9 @@ private struct NotchClaudeBadge: View {
 struct NotchClaudeAskOverlay: View {
     let ask: ClaudeLiveAsk
     let close: () -> Void
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var live = ClaudeLiveService.shared
+    private var text: NotchExtrasStrings { NotchExtrasStrings.localized(l10n.language) }
 
     var body: some View {
         Group {
@@ -71,7 +73,7 @@ struct NotchClaudeAskOverlay: View {
 
     private func planCard(plan: String) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            header(symbol: "list.bullet.clipboard", title: "Claude’s plan")
+            header(symbol: "list.bullet.clipboard", title: text.claudePlanTitle)
             ScrollView {
                 Text(Self.planText(plan))
                     .font(.system(size: 11.5))
@@ -83,15 +85,15 @@ struct NotchClaudeAskOverlay: View {
             .padding(.vertical, 8)
             .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             HStack(spacing: 8) {
-                actionChip("Open", symbol: "arrow.up.forward.app") {
+                actionChip(text.claudeOpenAction, symbol: "arrow.up.forward.app") {
                     live.focus(ask.sessionID)
                     close()
                 }
                 Spacer()
-                actionChip("Keep planning", symbol: "arrow.uturn.backward") {
+                actionChip(text.claudeKeepPlanningAction, symbol: "arrow.uturn.backward") {
                     live.approvePlan(ask.id, false)
                 }
-                actionChip("Approve", symbol: "checkmark", prominent: true) {
+                actionChip(text.claudeApproveAction, symbol: "checkmark", prominent: true) {
                     live.approvePlan(ask.id, true)
                 }
             }
@@ -101,7 +103,7 @@ struct NotchClaudeAskOverlay: View {
     private var permissionCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             header(symbol: "hand.raised.fill",
-                   title: ask.answerable ? "Claude wants to use \(ask.tool)" : "Claude needs you")
+                   title: ask.answerable ? String(format: text.claudeWantsToUseFormat, ask.tool) : text.claudeNeedsYouTitle)
             Text(ask.summary)
                 .font(.system(size: 12, design: ask.tool == "Bash" ? .monospaced : .default))
                 .foregroundStyle(.white.opacity(0.88))
@@ -112,7 +114,7 @@ struct NotchClaudeAskOverlay: View {
                 .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                actionChip("Open", symbol: "arrow.up.forward.app") {
+                actionChip(text.claudeOpenAction, symbol: "arrow.up.forward.app") {
                     live.focus(ask.sessionID)
                     close()
                 }
@@ -125,14 +127,14 @@ struct NotchClaudeAskOverlay: View {
                             .monospacedDigit()
                             .foregroundStyle(.white.opacity(0.5))
                     }
-                    actionChip("Deny", symbol: "xmark") {
+                    actionChip(text.claudeDenyAction, symbol: "xmark") {
                         live.answer(ask.id, allow: false)
                     }
-                    actionChip("Allow", symbol: "checkmark", prominent: true) {
+                    actionChip(text.claudeAllowAction, symbol: "checkmark", prominent: true) {
                         live.answer(ask.id, allow: true)
                     }
                 } else {
-                    actionChip("Dismiss", symbol: "xmark") {
+                    actionChip(text.claudeDismissAction, symbol: "xmark") {
                         live.dismiss(ask.id)
                         close()
                     }
@@ -183,9 +185,11 @@ struct NotchClaudeAskOverlay: View {
 private struct NotchClaudeQuestionCard: View {
     let ask: ClaudeLiveAsk
     let close: () -> Void
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var live = ClaudeLiveService.shared
     @State private var page = 0
     @State private var picked: [Int: Set<String>] = [:]
+    private var text: NotchExtrasStrings { NotchExtrasStrings.localized(l10n.language) }
 
     var body: some View {
         let question = ask.questions[min(page, ask.questions.count - 1)]
@@ -194,7 +198,7 @@ private struct NotchClaudeQuestionCard: View {
             HStack(spacing: 8) {
                 Image(systemName: "questionmark.bubble.fill")
                     .foregroundStyle(NotchClaudeStyle.accent)
-                Text(question.header.isEmpty ? "Claude asks" : question.header)
+                Text(question.header.isEmpty ? text.claudeAsksTitle : question.header)
                     .font(.system(size: 13, weight: .semibold))
                 NotchClaudeBadge(text: ask.account)
                 Spacer()
@@ -238,7 +242,7 @@ private struct NotchClaudeQuestionCard: View {
             }
             Spacer(minLength: 0)
             HStack {
-                Button("Answer in Claude instead") {
+                Button(text.claudeAnswerInAppAction) {
                     live.answer(ask.id, allow: nil)
                     live.focus(ask.sessionID)
                     close()
@@ -248,7 +252,7 @@ private struct NotchClaudeQuestionCard: View {
                 .foregroundStyle(.white.opacity(0.55))
                 Spacer()
                 if question.multiSelect {
-                    Button("Next") { advance() }
+                    Button(text.claudeNextAction) { advance() }
                         .buttonStyle(.plain)
                         .font(.system(size: 12, weight: .semibold))
                         .disabled(chosen.isEmpty)
@@ -273,7 +277,9 @@ private struct NotchClaudeQuestionCard: View {
 
 /// Live Claude Code sessions strip embedded in the AI Agents Dynamic Island page.
 struct NotchClaudeLiveSection: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var live = ClaudeLiveService.shared
+    private var text: NotchExtrasStrings { NotchExtrasStrings.localized(l10n.language) }
 
     var body: some View {
         if !live.sessions.isEmpty {
@@ -282,7 +288,7 @@ struct NotchClaudeLiveSection: View {
                     Image(systemName: "bolt.horizontal.circle.fill")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(NotchClaudeStyle.accent)
-                    Text("Claude Code Live")
+                    Text(text.claudeLiveSectionTitle)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
                     Spacer()
@@ -311,8 +317,8 @@ struct NotchClaudeLiveSection: View {
                 HStack(spacing: 4) {
                     Image(systemName: session.status == .waiting ? "hand.raised" : session.stepSymbol)
                         .font(.system(size: 9.5))
-                    Text(session.status == .waiting ? "Waiting for you"
-                         : session.status == .done ? (session.lastMessage ?? "Done")
+                    Text(session.status == .waiting ? text.claudeWaitingStatus
+                         : session.status == .done ? (session.lastMessage ?? text.claudeDoneStatus)
                          : (session.currentTodo ?? session.step))
                         .font(.system(size: 10.5))
                         .lineLimit(1)
@@ -350,27 +356,27 @@ struct NotchClaudeLiveSection: View {
                     .background(.white.opacity(0.1), in: Circle())
             }
             .buttonStyle(NotchButtonStyle(cornerRadius: 12))
-            .help("Bring window forward")
+            .help(text.claudeBringForwardAction)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .contextMenu {
-            Button("Bring window forward") { live.focus(session.id) }
+            Button(text.claudeBringForwardAction) { live.focus(session.id) }
             if !session.cwd.isEmpty {
-                Button("Show project in Finder") {
+                Button(text.claudeShowInFinderAction) {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: session.cwd)])
                 }
                 if let code = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode") {
-                    Button("Open project in VS Code") {
+                    Button(text.claudeOpenInVSCodeAction) {
                         NSWorkspace.shared.open([URL(fileURLWithPath: session.cwd)], withApplicationAt: code,
                                                 configuration: NSWorkspace.OpenConfiguration())
                     }
                 }
-                Button("Copy project path") { copy(session.cwd) }
+                Button(text.claudeCopyPathAction) { copy(session.cwd) }
             }
             if let message = session.lastMessage {
-                Button("Copy Claude’s last message") { copy(message) }
+                Button(text.claudeCopyLastMessageAction) { copy(message) }
             }
         }
     }
