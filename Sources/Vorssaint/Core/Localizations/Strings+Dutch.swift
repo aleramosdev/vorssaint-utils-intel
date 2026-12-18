@@ -454,6 +454,8 @@ extension Strings {
         homebrewNotInstalledBadge: "Niet geïnstalleerd",
         homebrewUpdates: "Updates",
         homebrewUpdateAvailableBadge: "Update beschikbaar",
+        homebrewUpdateRecommendedBadge: "Aanbevolen",
+        homebrewUpdateOptionalBadge: "Optioneel",
         homebrewLatestVersion: "Nieuwste",
         homebrewConfirmInstallTitle: "Installeren met Homebrew?",
         homebrewConfirmInstallBodyFormat: "Homebrew downloadt en installeert %@. Mogelijk worden ook afhankelijkheden geïnstalleerd.",

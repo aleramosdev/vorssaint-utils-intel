@@ -504,6 +504,8 @@ extension Strings {
         homebrewNotInstalledBadge: "No instal·lat",
         homebrewUpdates: "Actualitzacions",
         homebrewUpdateAvailableBadge: "Actualització disponible",
+        homebrewUpdateRecommendedBadge: "Recomanat",
+        homebrewUpdateOptionalBadge: "Opcional",
         homebrewLatestVersion: "Més recent",
         homebrewConfirmInstallTitle: "Vols instal·lar-ho amb el Homebrew?",
         homebrewConfirmInstallBodyFormat: "El Homebrew descarregarà i instal·larà %@. És possible que també s’instal·lin dependències.",

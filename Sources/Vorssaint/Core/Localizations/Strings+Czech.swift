@@ -455,6 +455,8 @@ extension Strings {
         homebrewNotInstalledBadge: "Nenainstalováno",
         homebrewUpdates: "Aktualizace",
         homebrewUpdateAvailableBadge: "Dostupná aktualizace",
+        homebrewUpdateRecommendedBadge: "Doporučeno",
+        homebrewUpdateOptionalBadge: "Volitelné",
         homebrewLatestVersion: "Nejnovější",
         homebrewConfirmInstallTitle: "Nainstalovat přes Homebrew?",
         homebrewConfirmInstallBodyFormat: "Homebrew stáhne a nainstaluje %@. Mohou se nainstalovat i závislosti.",
