@@ -153,6 +153,29 @@ if [[ -n "$SYNC_REF" ]]; then
         git checkout --theirs CHANGELOG.md Resources/Info.plist Tests/SwitcherModelFeatureTests.swift 2>/dev/null || true
         git add Tools/make-dmg.sh Tools/sync-and-release.sh Tools/install.sh .github/workflows/ README.md CHANGELOG.md Resources/Info.plist Tests/SwitcherModelFeatureTests.swift 2>/dev/null || true
 
+        # build.sh: never blindly keep ours/theirs (that would drop new
+        # upstream targets or the Universal 2 Intel slices). Auto-resolve
+        # only when a plain 3-way merge of base/ours/theirs is completely
+        # clean AND both architecture slices survive; a genuine overlap
+        # stays unresolved below and aborts for manual review.
+        if git diff --name-only --diff-filter=U | grep -qx "build.sh"; then
+            BUILD_TMP=$(mktemp -d)
+            if git show :1:build.sh > "$BUILD_TMP/base" 2>/dev/null \
+                && git show :2:build.sh > "$BUILD_TMP/ours" 2>/dev/null \
+                && git show :3:build.sh > "$BUILD_TMP/theirs" 2>/dev/null \
+                && git merge-file -p "$BUILD_TMP/ours" "$BUILD_TMP/base" "$BUILD_TMP/theirs" > "$BUILD_TMP/merged" 2>/dev/null \
+                && grep -q "arm64-apple-macosx14.0" "$BUILD_TMP/merged" \
+                && grep -q "x86_64-apple-macosx14.0" "$BUILD_TMP/merged"; then
+                cp "$BUILD_TMP/merged" build.sh
+                chmod +x build.sh
+                git add build.sh
+                echo "✓ build.sh auto-merged cleanly (3-way, no overlapping lines, Universal 2 intact)."
+            else
+                echo "⚠️ build.sh has overlapping changes; leaving it unresolved for manual review."
+            fi
+            rm -rf "$BUILD_TMP"
+        fi
+
         UNRESOLVED=$(git diff --name-only --diff-filter=U || true)
         if [[ -n "$UNRESOLVED" ]]; then
             echo "❌ Unresolved conflicts found in source files:" >&2
