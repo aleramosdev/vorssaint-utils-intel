@@ -178,8 +178,52 @@ final class WidgetSnapshotPublisher {
         RunLoop.main.add(pollTimer, forMode: .common)
         configPollTimer = pollTimer
 
+        refreshExtensionRegistrationIfBundleVersionChanged()
         refreshActiveWidgetConfigurations()
         publishCurrentState(forceDirectPowerRead: true, forceReloadAll: false)
+    }
+
+    /// Ensures macOS LaunchServices and `chronod` drop any stale resident
+    /// `VorssaintUtilsIntelWidgets` XPC process after an app upgrade (including
+    /// manual DMG drag-and-drop), preventing `WidgetArchiver` from rejecting
+    /// timelines with `Bundle version did not match`.
+    private func refreshExtensionRegistrationIfBundleVersionChanged() {
+        let bundleURL = Bundle.main.bundleURL
+        let appexURL = bundleURL
+            .appendingPathComponent("Contents/PlugIns/VorssaintUtilsIntelWidgets.appex", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: appexURL.path) else { return }
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let buildVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let fingerprint = "\(bundleURL.path)|\(shortVersion)|\(buildVersion)"
+        let key = "widgetExtensionRegisteredFingerprint"
+        guard UserDefaults.standard.string(forKey: key) != fingerprint else { return }
+        UserDefaults.standard.set(fingerprint, forKey: key)
+
+        let bundlePath = bundleURL.path
+        let appexPath = appexURL.path
+        queue.async {
+            _ = BoundedProcessRunner.run(
+                "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                ["-f", "-R", bundlePath],
+                timeout: 6,
+                maxOutputBytes: 16 * 1024
+            )
+            _ = BoundedProcessRunner.run(
+                "/usr/bin/pluginkit",
+                ["-a", appexPath],
+                timeout: 4,
+                maxOutputBytes: 8 * 1024
+            )
+            _ = BoundedProcessRunner.run(
+                "/usr/bin/pkill",
+                ["-9", "-f", "/Contents/MacOS/VorssaintUtilsIntelWidgets"],
+                timeout: 2,
+                maxOutputBytes: 4 * 1024
+            )
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
     }
 
     func stop() {

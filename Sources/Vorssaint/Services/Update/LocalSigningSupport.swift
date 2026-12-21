@@ -148,7 +148,9 @@ enum LocalSigningSupport {
             [ -f "$ADAPTER" ] && /usr/bin/codesign --force --strip-disallowed-xattrs --identifier "$BUNDLE_ID.now-playing" --sign "$IDENTITY" "$ADAPTER" >/dev/null 2>&1 || true
             /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$IDENTITY" "$APP" >/dev/null 2>&1 || true
             if [ -d "$APP/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" ]; then
+                /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R "$APP" >/dev/null 2>&1 || true
                 /usr/bin/pluginkit -a "$APP/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" >/dev/null 2>&1 || true
+                /usr/bin/pkill -9 -f "/Contents/MacOS/VorssaintUtilsIntelWidgets" >/dev/null 2>&1 || true
             fi
         fi
         /usr/bin/open "$APP"

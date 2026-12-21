@@ -163,7 +163,10 @@ else
 fi
 
 if [[ -d "$TARGET/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" ]]; then
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+        -f -R "$TARGET" >/dev/null 2>&1 || true
     /usr/bin/pluginkit -a "$TARGET/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" >/dev/null 2>&1 || true
+    /usr/bin/pkill -9 -f "/Contents/MacOS/VorssaintUtilsIntelWidgets" >/dev/null 2>&1 || true
 fi
 
 echo

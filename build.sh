@@ -221,7 +221,10 @@ finalize_installed_bundle_after_child() {
     [[ -f "$adapter" ]] && /usr/bin/codesign --verify --strict "$adapter"
     /usr/bin/codesign --verify --deep --strict "$bundle"
     if [[ -d "$bundle/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" ]]; then
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+            -f -R "$bundle" >/dev/null 2>&1 || true
         /usr/bin/pluginkit -a "$bundle/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" >/dev/null 2>&1 || true
+        /usr/bin/pkill -9 -f "/Contents/MacOS/VorssaintUtilsIntelWidgets" >/dev/null 2>&1 || true
     fi
     echo "✓ Signature ready: $bundle"
 }

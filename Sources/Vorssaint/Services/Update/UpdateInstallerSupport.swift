@@ -265,7 +265,9 @@ enum UpdateInstallerSupport {
                             /bin/rm -rf "$BACKUP"
                             /usr/bin/xattr -cr "$DEST" 2>/dev/null
                             if [ -d "$DEST/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" ]; then
+                                run_as_user '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R "$1" >/dev/null 2>&1 || true' "$DEST"
                                 run_as_user '/usr/bin/pluginkit -a "$1" >/dev/null 2>&1 || true' "$DEST/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex"
+                                run_as_user '/usr/bin/pkill -9 -f "/Contents/MacOS/VorssaintUtilsIntelWidgets" >/dev/null 2>&1 || true' "$DEST"
                             fi
                             # If the bundle was renamed, remove the old-named one.
                             # This happens only after the new bundle is in place.
