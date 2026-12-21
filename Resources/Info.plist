@@ -44,7 +44,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>3.4.7</string>
+	<string>3.9.8</string>
 	<key>CFBundleSupportedPlatforms</key>
 	<array>
 		<string>MacOSX</string>
@@ -55,7 +55,9 @@
 			<key>CFBundleURLName</key>
 			<string>com.vorssaint.utils.finder-new-file</string>
 			<key>CFBundleURLSchemes</key>
-			<array><string>vorssaint-new-file</string></array>
+			<array>
+				<string>vorssaint-new-file</string>
+			</array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
@@ -72,38 +74,38 @@
 	<string>Vorssaint uses each app's audio for the volume mixer and Dynamic Island's music bars. You choose whether to include Mac sound in audio-only or screen recordings, stream it via AirPlay or share a recording.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Vorssaint uses Bluetooth only to read the battery level of connected peripherals. Nothing leaves your Mac.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Vorssaint uses your microphone only when you turn it on for an audio-only or screen recording. You choose whether to share the recording. Creating a temporary link uploads the video with the audio you keep.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show your upcoming appointments in the notch. Calendar events stay on this Mac.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Vorssaint shows your camera only in the preview window you open, so you can check how you look before a call. Nothing is recorded or leaves your Mac.</string>
-	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Vorssaint checks local metadata in Downloads to review, organize or trash only confirmed WhatsApp files you choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
+	<key>NSCameraUseContinuityCameraDeviceType</key>
+	<true/>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Vorssaint organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Vorssaint organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
-	<key>NSNetworkVolumesUsageDescription</key>
-	<string>Vorssaint organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
-	<key>NSRemovableVolumesUsageDescription</key>
-	<string>Vorssaint organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
-	<key>NSCameraUseContinuityCameraDeviceType</key>
-	<true/>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Vorssaint checks local metadata in Downloads to review, organize or trash only confirmed WhatsApp files you choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Vorssaint</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vorssaint uses your microphone only when you turn it on for an audio-only or screen recording. You choose whether to share the recording. Creating a temporary link uploads the video with the audio you keep.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Vorssaint organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Vorssaint organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.vorssaint.utils.finder-new-file.reorder</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
 			</array>
+			<key>UTTypeIdentifier</key>
+			<string>com.vorssaint.utils.finder-new-file.reorder</string>
 		</dict>
 	</array>
-	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
 </dict>
 </plist>
