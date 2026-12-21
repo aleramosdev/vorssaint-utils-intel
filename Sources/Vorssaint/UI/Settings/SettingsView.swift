@@ -593,11 +593,14 @@ struct SettingsView: View {
         case .radialMenu: RadialMenuSettings()
         case .commandBar: CommandBarSettings()
         case .energy: EnergySettings(focus: router.destination.sectionAnchor)
+        case .displayStudio: DisplayStudioSettings()
         case .monitor: MonitorSettings()
+        case .widgets: WidgetsSettings()
         case .mouse: MouseSettings()
         case .switcher: SwitcherSettings()
         case .dock: DockSettings()
         case .keyDebounce: KeyboardDebounceSettings()
+        case .tactileAudio: TactileAudioSettings()
         case .superKey: SuperKeySettings()
         case .cutPaste: CutPasteSettings()
         case .autoQuit: AutoQuitSettings()
@@ -680,7 +683,39 @@ struct UpdatesView: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
+
+            signingStatusRow
         }
+    }
+
+    @ViewBuilder
+    private var signingStatusRow: some View {
+        let strings = FeatureStrings.updateSigning(l10n.language)
+        VStack(alignment: .leading, spacing: 4) {
+            switch updates.signingMode {
+            case .developerID:
+                label(strings.stableActiveTitle, system: "checkmark.seal.fill", tint: .green)
+                SettingsCaptionText(strings.developerIDCaption)
+            case .localStable:
+                label(strings.stableActiveTitle, system: "checkmark.shield.fill", tint: .green)
+                SettingsCaptionText(strings.stableActiveCaption)
+            case .adHoc, .unknown:
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.shield.fill")
+                        .foregroundStyle(.orange)
+                    Text(strings.adHocTitle)
+                        .font(.callout)
+                    Spacer(minLength: 8)
+                    Button(updates.enablingStableSigning ? strings.enablingButton : strings.enableButton) {
+                        updates.enableStableLocalSigning()
+                    }
+                    .controlSize(.small)
+                    .disabled(updates.enablingStableSigning || isBusy)
+                }
+                SettingsCaptionText(strings.adHocCaption)
+            }
+        }
+        .padding(.top, 4)
     }
 
     @ViewBuilder

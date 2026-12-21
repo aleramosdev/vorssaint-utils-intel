@@ -26,9 +26,12 @@ final class UpdateService: ObservableObject {
     /// Markdown release notes for the available update, shown in the pre-install
     /// preview. Set alongside `.available`; cleared otherwise.
     @Published private(set) var availableNotes: String?
+    @Published private(set) var signingMode: AppSigningMode = LocalSigningSupport.inspectBundle(at: Bundle.main.bundleURL)
+    @Published private(set) var enablingStableSigning = false
 
     private let repository = "aleramosdev/vorssaint-utils-intel"
     private var downloadURL: URL?
+    private var downloadSHA256URL: URL?
     /// Size the release advertises for the asset, used to bound the download.
     private var downloadExpectedBytes: Int64?
     private var refreshTimer: Timer?
@@ -124,7 +127,7 @@ final class UpdateService: ObservableObject {
 
         var request = URLRequest(url: URL(string: endpoint)!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Vorssaint/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
+        request.setValue("VorssaintUtilsIntel/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
         URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
@@ -154,12 +157,14 @@ final class UpdateService: ObservableObject {
 
                 let candidates = releases.map { rel -> UpdateServiceSupport.ReleaseCandidate in
                     let asset = rel.assets.first { $0.name.hasSuffix(".dmg") }
+                    let sumAsset = rel.assets.first { $0.name.hasSuffix(".dmg.sha256") }
                     return UpdateServiceSupport.ReleaseCandidate(
                         tagName: rel.tagName,
                         isPrerelease: rel.prerelease ?? false,
                         isDraft: rel.draft ?? false,
                         dmgURL: asset?.browserDownloadURL,
                         dmgExpectedBytes: asset?.size,
+                        sha256URL: sumAsset?.browserDownloadURL,
                         body: rel.body
                     )
                 }
@@ -171,6 +176,7 @@ final class UpdateService: ObservableObject {
                 ) {
                     let versionClean = chosen.tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
                     self.downloadURL = chosen.dmgURL
+                    self.downloadSHA256URL = chosen.sha256URL
                     self.downloadExpectedBytes = chosen.dmgExpectedBytes
                     self.availableNotes = ReleaseNotes.inAppUpdateNotes(from: chosen.body)
                     self.state = .available(version: versionClean)
@@ -290,7 +296,7 @@ final class UpdateService: ObservableObject {
                     }
                     DispatchQueue.main.async {
                         self.state = .installing
-                        self.launchInstaller(dmgPath: dmgURL.path, offered: offered)
+                        self.verifySHA256AndInstall(dmgURL: dmgURL, offered: offered)
                     }
                 })
         } catch {
@@ -306,13 +312,79 @@ final class UpdateService: ObservableObject {
         task.resume()
     }
 
+    /// Verifies the optional `.dmg.sha256` sidecar from the release before
+    /// handing off to the detached swap script. When published, a mismatch
+    /// aborts cleanly before the DMG is ever mounted.
+    private func verifySHA256AndInstall(dmgURL: URL, offered: String?) {
+        guard let shaURL = downloadSHA256URL else {
+            launchInstaller(dmgPath: dmgURL.path, offered: offered, expectedSHA256: nil)
+            return
+        }
+        var request = URLRequest(url: shaURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("VorssaintUtilsIntel/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            guard let self else { return }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard error == nil, status == 200, let data, data.count <= 4096,
+                  let text = String(data: data, encoding: .utf8),
+                  let expectedDigest = UpdateServiceSupport.parseSHA256File(text) else {
+                // Fail closed: if the release published a .dmg.sha256 sidecar,
+                // never bypass checksum verification on download/parse errors.
+                DispatchQueue.main.async {
+                    self.abortInstall(dmgPath: dmgURL.path, offered: offered)
+                }
+                return
+            }
+            guard let dmgData = try? Data(contentsOf: dmgURL, options: .mappedIfSafe),
+                  UpdateServiceSupport.sha256Matches(dmgData, expectedHex: expectedDigest) else {
+                DispatchQueue.main.async {
+                    try? FileManager.default.removeItem(at: dmgURL)
+                    self.state = .failed("SHA-256 mismatch")
+                }
+                return
+            }
+            DispatchQueue.main.async {
+                self.launchInstaller(dmgPath: dmgURL.path, offered: offered, expectedSHA256: expectedDigest)
+            }
+        }.resume()
+    }
+
+    /// Provisions the free local signing identity ("Vorssaint Utils Signing")
+    /// and re-signs the currently installed bundle via a detached helper so
+    /// future updates keep all macOS TCC grants intact.
+    func enableStableLocalSigning() {
+        guard !enablingStableSigning, !signingMode.preservesPermissionsAcrossUpdates else { return }
+        let appPath = Bundle.main.bundlePath
+        guard !UpdateInstallerSupport.runsFromImmutableLocation(appPath: appPath,
+                                                                volumeIsReadOnly: Self.volumeIsReadOnly),
+              FileManager.default.isWritableFile(atPath: appPath) else {
+            return
+        }
+        enablingStableSigning = true
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let scriptURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vorssaint-sign-\(pid)-\(UUID().uuidString).sh")
+        do {
+            try LocalSigningSupport.stabilizeBundleScript()
+                .write(to: scriptURL, atomically: true, encoding: .utf8)
+            try DetachedProcess.spawn("/bin/sh", [scriptURL.path, appPath, "\(pid)"])
+        } catch {
+            try? FileManager.default.removeItem(at: scriptURL)
+            enablingStableSigning = false
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            NSApp.terminate(nil)
+        }
+    }
+
     /// Hands the swap to a detached shell script: it waits for this process to
     /// quit, verifies and mounts the DMG, replaces the bundle, clears
     /// quarantine and relaunches. Running it outside the app means the bundle
     /// can be replaced safely while we exit. When the app's folder is not
     /// writable by this user (standard account with the app in /Applications),
     /// the script runs through an admin prompt instead of failing silently.
-    private func launchInstaller(dmgPath: String, offered: String?) {
+    private func launchInstaller(dmgPath: String, offered: String?, expectedSHA256: String? = nil) {
         let appPath = Bundle.main.bundlePath
         let pid = ProcessInfo.processInfo.processIdentifier
         let fm = FileManager.default
@@ -331,18 +403,21 @@ final class UpdateService: ObservableObject {
         if fm.isWritableFile(atPath: appDirectory),
            !UpdateInstallerSupport.shouldForceAdminInstall(afterFailureCode: lastFailure) {
             launchUserInstaller(appPath: appPath, dmgPath: dmgPath, pid: pid,
-                                resultPath: resultURL.path, expectedVersion: expectedVersion)
+                                resultPath: resultURL.path, expectedVersion: expectedVersion,
+                                expectedSHA256: expectedSHA256)
         } else {
             // Either the folder is not writable, or the last attempt died at
             // the copy/swap step: retry with admin rights instead of failing
             // the same way twice.
             launchAdminInstaller(appPath: appPath, dmgPath: dmgPath, pid: pid,
-                                 resultPath: resultURL.path, expectedVersion: expectedVersion)
+                                 resultPath: resultURL.path, expectedVersion: expectedVersion,
+                                 expectedSHA256: expectedSHA256)
         }
     }
 
     private func launchUserInstaller(appPath: String, dmgPath: String, pid: Int32,
-                                     resultPath: String, expectedVersion: String) {
+                                     resultPath: String, expectedVersion: String,
+                                     expectedSHA256: String? = nil) {
         let scriptURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("vorssaint-update-\(pid)-\(UUID().uuidString).sh")
         do {
@@ -358,7 +433,7 @@ final class UpdateService: ObservableObject {
             // app's session and launchd job, before the swap it is here for.
             try DetachedProcess.spawn("/bin/sh",
                                       [scriptURL.path, appPath, dmgPath, "\(pid)", resultPath,
-                                       "\(getuid())", expectedVersion])
+                                       "\(getuid())", expectedVersion, expectedSHA256 ?? ""])
         } catch {
             try? FileManager.default.removeItem(at: scriptURL)
             failInstall(dmgPath: dmgPath, message: error.localizedDescription)
@@ -377,13 +452,15 @@ final class UpdateService: ObservableObject {
     /// its own session so the prompt returns while the installer waits for our
     /// exit — and so it survives that exit.
     private func launchAdminInstaller(appPath: String, dmgPath: String, pid: Int32,
-                                      resultPath: String, expectedVersion: String) {
+                                      resultPath: String, expectedVersion: String,
+                                      expectedSHA256: String? = nil) {
         let command = UpdateInstallerSupport.elevatedInstallCommand(appPath: appPath,
                                                                     dmgPath: dmgPath,
                                                                     pid: pid,
                                                                     resultPath: resultPath,
                                                                     uid: getuid(),
-                                                                    expectedVersion: expectedVersion)
+                                                                    expectedVersion: expectedVersion,
+                                                                    expectedSHA256: expectedSHA256)
         // The in-process authorization holds the main thread until it is
         // answered, and the system dialog never appears while the Extra
         // Brightness overlay is on screen (#1917). Once the request waits,

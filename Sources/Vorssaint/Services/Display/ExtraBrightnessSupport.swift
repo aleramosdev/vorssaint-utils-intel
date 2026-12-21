@@ -104,6 +104,28 @@ enum ExtraBrightnessSupport {
         return potentialEDR > capabilityFloor || isXDRPanelName(localizedName)
     }
 
+    /// External HDR10, Mini-LED and OLED displays report `potentialEDR > 1.05`
+    /// only when macOS has HDR genuinely enabled for that monitor.
+    static func isSupportedExternalHDRPanel(isBuiltIn: Bool,
+                                            potentialEDR: Double,
+                                            externalEnabled: Bool) -> Bool {
+        !isBuiltIn && externalEnabled && potentialEDR > headroomThreshold
+    }
+
+    /// Evaluates whether a screen is eligible for Extra Brightness without ever
+    /// letting a built-in XDR MacBook's `model` identifier match an external
+    /// SDR monitor (e.g. in clamshell mode).
+    static func isScreenSupported(isBuiltIn: Bool,
+                                  model: String?,
+                                  localizedName: String,
+                                  potentialEDR: Double,
+                                  externalEnabled: Bool) -> Bool {
+        if isBuiltIn {
+            return isSupportedPanel(model: model, localizedName: localizedName, potentialEDR: potentialEDR)
+        }
+        return isSupportedExternalHDRPanel(isBuiltIn: false, potentialEDR: potentialEDR, externalEnabled: externalEnabled)
+    }
+
     /// The 2021 and 2023 M1/M2 MacBook Pro panels reference 500 nits in SDR;
     /// the M3 generation onwards references 600 (the reference is the panel's
     /// 1600 nit peak over its SDR maximum). The pair per generation is

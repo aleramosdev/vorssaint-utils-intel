@@ -309,33 +309,9 @@ final class BrightnessService: ObservableObject {
     /// holding a key steps smoothly off the running value, short enough that
     /// the first press after a pause asks the monitor where it actually is.
     private static let levelTrustWindow: TimeInterval = 3
-    /// When the previous DDC command to each display finished, so the next
-    /// one keeps the standard's spacing. Touched only on the work queue.
-    private var ddcCommandEnds: [CGDirectDisplayID: UInt64] = [:]
-    /// The unmodified gamma curve of each software-dimmed display, captured
-    /// before the first change so restoring is exact. Touched only on the
-    /// work queue.
-    private var gammaBaselines: [CGDirectDisplayID: GammaTable] = [:]
-    /// How many untouched curves are worth keeping for displays that are not
-    /// attached right now. A curve is a few kilobytes and keeping it is what
-    /// makes a reconnection safe, so the cap only exists so a long session
-    /// full of different monitors cannot grow without bound.
-    private static let rememberedGammaBaselines = 16
-    /// Displays whose picture is currently scaled by this app. While a display
-    /// is in here its live curve is ours, not its own, so it is never read
-    /// back as a baseline. Touched only on the work queue.
-    private var dimmedDisplays = Set<CGDirectDisplayID>()
-
-    private struct GammaTable {
-        var red: [CGGammaValue]
-        var green: [CGGammaValue]
-        var blue: [CGGammaValue]
-        var count: UInt32
-        /// Which monitor the curve was read from. Display numbers are handed
-        /// out again after a reconnection, so this is what stops one
-        /// monitor's curve from ever being written to another.
-        var fingerprint: String
-    }
+    /// DDC bus serialization and 50ms pacing live in `DDCTransport`; gamma
+    /// transfer tables are coordinated with `DisplayImageEngine` via
+    /// `DisplayGammaCoordinator.shared`.
 
     /// Identifies the physical monitor behind a display number.
     private static func displayFingerprint(_ id: CGDirectDisplayID) -> String {
@@ -741,7 +717,7 @@ final class BrightnessService: ObservableObject {
                 self.workQueue.async { [weak self] in
                     guard let self else { return }
                     self.restoreAllGamma()
-                    self.ddcCommandEnds = [:]
+                    DDCTransport.resetPacing()
                     Self.log.log("brightness service stopped; displays and gamma restored")
                 }
             }
@@ -901,13 +877,11 @@ final class BrightnessService: ObservableObject {
                     return
                 }
                 // A software-dimmed screen should return with its clean gamma
-                // before the saved dim level is reapplied by the rebuild. The
-                // number may already belong to another monitor (see `GammaTable`).
-                if let baseline = self.gammaBaselines[display.id],
-                   baseline.fingerprint == Self.displayFingerprint(display.id) {
-                    CGSetDisplayTransferByTable(display.id, baseline.count, baseline.red,
-                                                baseline.green, baseline.blue)
-                }
+                // before the saved dim level is reapplied by the rebuild.
+                DisplayGammaCoordinator.shared.restoreHardwareBaselineBeforeDisable(
+                    for: display.id,
+                    fingerprint: Self.displayFingerprint(display.id)
+                )
             }
 
             // The gamma curve above is work-queue state; the reconfiguration
@@ -1241,18 +1215,11 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    /// Restores only curves this app dimmed, skipping any display number that
-    /// now belongs to a different monitor. Runs on the work queue.
+    /// Restores only software dim layers this service applied, keeping any
+    /// active `DisplayImageEngine` curves composed cleanly.
     private func restoreAllGamma() {
-        for id in dimmedDisplays {
-            guard let baseline = gammaBaselines[id],
-                  Self.displayFingerprint(id) == baseline.fingerprint else { continue }
-            CGSetDisplayTransferByTable(id, baseline.count, baseline.red,
-                                        baseline.green, baseline.blue)
-            Self.log.log("restored gamma baseline for display \(id)")
-        }
-        gammaBaselines = [:]
-        dimmedDisplays = []
+        DisplayGammaCoordinator.shared.restoreAllSoftwareDim()
+        Self.log.log("restored software dim gamma layers")
     }
 
     // MARK: - Displays switched off by this app
@@ -2463,7 +2430,7 @@ final class BrightnessService: ObservableObject {
                 let keepDim = stateLock.withLock {
                     BrightnessSupport.keepsSoftwareDimOnDiscovery(
                         previouslySoftware: routes[id]?.method == .software,
-                        dimmed: dimmedDisplays.contains(id) && gammaBaselines[id]?.fingerprint == Self.displayFingerprint(id),
+                        dimmed: DisplayGammaCoordinator.shared.isSoftwareDimmed(id, fingerprint: Self.displayFingerprint(id)),
                         pending: pendingLevels[id]?.value)
                 }
                 if keepDim, probe != .dead {
@@ -2487,22 +2454,23 @@ final class BrightnessService: ObservableObject {
                     } ?? false
                     if wantsExtendedDimming { extendedDimmingIDs.insert(id) }
                     if wantsExtendedDimming { captureGammaBaselineIfNeeded(id) }
+                    let fingerprint = Self.displayFingerprint(id)
                     let extendsDimming = wantsExtendedDimming
-                        && gammaBaselines[id]?.fingerprint == Self.displayFingerprint(id)
+                        && DisplayGammaCoordinator.shared.hasBaseline(for: id, fingerprint: fingerprint)
                     stateLock.lock()
                     let remembered = rememberedLevel(for: id)
                     stateLock.unlock()
                     var level = extendsDimming
                         ? BrightnessSupport.extendedDimmingLevel(
                             hardware: hardware, remembered: remembered,
-                            pictureDimmed: dimmedDisplays.contains(id))
+                            pictureDimmed: DisplayGammaCoordinator.shared.isSoftwareDimmed(id, fingerprint: fingerprint))
                         : hardware
                     if extendsDimming {
                         if !previousTopology.contains(id) {
                             level = BrightnessSupport.reconnectedDimLevel(level)
                         }
                         let picture = BrightnessSupport.extendedDimmingComponents(for: level).picture
-                        if picture < 0.999 || dimmedDisplays.contains(id) {
+                        if picture < 0.999 || DisplayGammaCoordinator.shared.isSoftwareDimmed(id, fingerprint: fingerprint) {
                             _ = applySoftwareDim(id, value: picture)
                         }
                     }
@@ -2579,11 +2547,10 @@ final class BrightnessService: ObservableObject {
         // would force a fresh reading from a screen that is still dimmed, so
         // curves are kept across the gap and only trimmed once far more have
         // piled up than any desk has monitors.
-        if gammaBaselines.count > Self.rememberedGammaBaselines {
-            gammaBaselines = gammaBaselines.filter { seenTopology.contains($0.key) }
-        }
+        DisplayGammaCoordinator.shared.pruneDisconnectedDisplays(onlineIDs: seenTopology)
         for index in softwareIndices.sorted() {
             let id = built[index].id
+            let fingerprint = Self.displayFingerprint(id)
             stateLock.lock()
             let remembered = rememberedLevel(for: id)
             let previousExtended = routes[id]?.extendedDimming == true
@@ -2592,10 +2559,10 @@ final class BrightnessService: ObservableObject {
                 : remembered
             var value = BrightnessSupport.softwareDimToRestore(
                 remembered: softwareLevel,
-                appliedByApp: dimmedDisplays.contains(id))
+                appliedByApp: DisplayGammaCoordinator.shared.isSoftwareDimmed(id, fingerprint: fingerprint))
             stateLock.unlock()
             captureGammaBaselineIfNeeded(id)
-            guard gammaBaselines[id] != nil else { continue }
+            guard DisplayGammaCoordinator.shared.hasBaseline(for: id, fingerprint: fingerprint) else { continue }
             // A display that was not here a moment ago may have been
             // replugged precisely to recover a black picture, so the saved
             // dim returns floored to a visible level (issue #301).
@@ -2613,7 +2580,7 @@ final class BrightnessService: ObservableObject {
             newRoutes[id] = Route(method: .software, service: nil, maximum: 100,
                                   ddcPathKey: softwarePathKeys[id],
                                   chipAddress: BrightnessSupport.chipAddress)
-            if value < 0.999 || dimmedDisplays.contains(id) {
+            if value < 0.999 || DisplayGammaCoordinator.shared.isSoftwareDimmed(id, fingerprint: fingerprint) {
                 _ = applySoftwareDim(id, value: value)
             }
         }
@@ -2656,7 +2623,7 @@ final class BrightnessService: ObservableObject {
 
         // A DDC or system route owns the picture again. A gamma curve left
         // from an earlier extended route would otherwise keep it dark.
-        for id in Array(dimmedDisplays) where newRoutes[id]?.method != .software
+        for id in DisplayGammaCoordinator.shared.softwareDimmedDisplayIDs() where newRoutes[id]?.method != .software
             && newRoutes[id]?.extendedDimming != true {
             _ = applySoftwareDim(id, value: 1)
         }
@@ -2847,7 +2814,8 @@ final class BrightnessService: ObservableObject {
     private func writeExtendedBrightness(_ value: Double, to id: CGDirectDisplayID,
                                          route: Route, service: CFTypeRef) -> Bool {
         let components = BrightnessSupport.extendedDimmingComponents(for: value)
-        if components.picture >= 0.999, dimmedDisplays.contains(id),
+        if components.picture >= 0.999,
+           DisplayGammaCoordinator.shared.isSoftwareDimmed(id, fingerprint: Self.displayFingerprint(id)),
            !applySoftwareDim(id, value: 1) { return false }
 
         let deviceValue = BrightnessSupport.deviceValue(for: components.hardware,
@@ -2875,99 +2843,50 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    // MARK: - Software dimming (work queue)
+    // MARK: - Software dimming (coordinated via DisplayGammaCoordinator)
 
-    /// Remembers the display's untouched curve, once. While a dim is applied
-    /// the live table is a scaled copy of it, and after a reconnection there
-    /// is no way to tell a scaled copy from the real thing.
     private func captureGammaBaselineIfNeeded(_ id: CGDirectDisplayID) {
         let fingerprint = Self.displayFingerprint(id)
-        // A curve is only read while the screen is still showing its own. Once
-        // a dim is applied the live curve is a scaled copy, and reading that
-        // back would take the dim as the new normal and darken the screen
-        // again on every reconnection until it is black. A display this app is
-        // not dimming is read again, so a colour profile the user changes, or
-        // a warm evening tint, becomes what everything else scales from.
-        if gammaBaselines[id]?.fingerprint == fingerprint, dimmedDisplays.contains(id) { return }
-        let capacity = 256
-        var red = [CGGammaValue](repeating: 0, count: capacity)
-        var green = [CGGammaValue](repeating: 0, count: capacity)
-        var blue = [CGGammaValue](repeating: 0, count: capacity)
-        var sampleCount: UInt32 = 0
-        guard CGGetDisplayTransferByTable(id, UInt32(capacity), &red, &green, &blue,
-                                          &sampleCount) == .success,
-              sampleCount > 0 else { return }
-        let count = Int(min(sampleCount, UInt32(capacity)))
-        gammaBaselines[id] = GammaTable(red: Array(red.prefix(count)),
-                                        green: Array(green.prefix(count)),
-                                        blue: Array(blue.prefix(count)),
-                                        count: UInt32(count),
-                                        fingerprint: fingerprint)
-        Self.log.log("captured gamma baseline for display \(id) [\(fingerprint, privacy: .public)], peak \(red[count - 1])")
+        if DisplayGammaCoordinator.shared.captureBaselineIfNeeded(for: id, fingerprint: fingerprint) {
+            Self.log.log("captured gamma baseline for display \(id) [\(fingerprint, privacy: .public)]")
+        }
     }
 
     @discardableResult
     private func applySoftwareDim(_ id: CGDirectDisplayID, value: Double) -> Bool {
-        guard let baseline = gammaBaselines[id],
-              baseline.fingerprint == Self.displayFingerprint(id) else { return false }
-        if value >= 0.999 {
-            let restored = CGSetDisplayTransferByTable(id, baseline.count, baseline.red,
-                                                       baseline.green, baseline.blue) == .success
-            if restored { dimmedDisplays.remove(id) }
-            return restored
-        }
-        let factor = BrightnessSupport.softwareDimFactor(for: value)
-        let red = BrightnessSupport.scaledGammaTable(baseline.red, factor: factor)
-        let green = BrightnessSupport.scaledGammaTable(baseline.green, factor: factor)
-        let blue = BrightnessSupport.scaledGammaTable(baseline.blue, factor: factor)
-        let applied = CGSetDisplayTransferByTable(id, baseline.count, red, green, blue) == .success
-        if applied { dimmedDisplays.insert(id) }
-        return applied
+        DisplayGammaCoordinator.shared.setSoftwareDim(
+            for: id,
+            fingerprint: Self.displayFingerprint(id),
+            value: value
+        )
     }
 
-    // MARK: - DDC transactions (work queue)
-
-    /// Holds the standard's 50ms gap between whole commands to one display.
-    /// The pauses inside a command are not enough on their own: without this
-    /// gap a slider drag chains commands at the write pause, and monitors
-    /// exist that answer a stream that fast by dropping their signal until
-    /// they are power cycled (issue #301).
-    private func paceDDCCommand(for id: CGDirectDisplayID) {
-        let now = DispatchTime.now().uptimeNanoseconds / 1_000
-        let delay = BrightnessSupport.ddcCommandDelay(
-            nowMicroseconds: now,
-            lastCommandEndMicroseconds: ddcCommandEnds[id])
-        if delay > 0 { usleep(delay) }
-    }
-
-    private func recordDDCCommandEnd(for id: CGDirectDisplayID) {
-        ddcCommandEnds[id] = DispatchTime.now().uptimeNanoseconds / 1_000
-    }
+    // MARK: - DDC transactions (serialized via DDCTransport)
 
     private func ddcSend(to id: CGDirectDisplayID, service: CFTypeRef, chip: UInt32, packet: @autoclosure () -> [UInt8]?,
                          acceptPartialWrite: Bool = false, once: Bool = false,
                          whileCurrent: () -> Bool = { true }) -> Bool {
         guard let write = BrightnessBridge.writeI2C else { return false }
-        paceDDCCommand(for: id)
-        defer { recordDDCCommandEnd(for: id) }
-        var success = false
-        let retries = once ? 0 : BrightnessSupport.retryAttempts
-        let cycles = once ? 1 : BrightnessSupport.writeCycles
-        for attempt in 0...retries {
-            for _ in 0..<cycles {
-                usleep(BrightnessSupport.writePauseMicroseconds)
-                guard whileCurrent(), var bytes = packet() else { return acceptPartialWrite && success }
-                let accepted = write(service, chip,
-                                     BrightnessSupport.dataAddress,
-                                     &bytes, UInt32(bytes.count)) == KERN_SUCCESS
-                success = accepted || success
+        return DDCTransport.withSerializedBus(for: id) {
+            var success = false
+            let retries = once ? 0 : BrightnessSupport.retryAttempts
+            let cycles = once ? 1 : BrightnessSupport.writeCycles
+            for attempt in 0...retries {
+                for _ in 0..<cycles {
+                    usleep(BrightnessSupport.writePauseMicroseconds)
+                    guard whileCurrent(), var bytes = packet() else { return acceptPartialWrite && success }
+                    let accepted = write(service, chip,
+                                         BrightnessSupport.dataAddress,
+                                         &bytes, UInt32(bytes.count)) == KERN_SUCCESS
+                    success = accepted || success
+                }
+                if success { return true }
+                if attempt < retries {
+                    usleep(BrightnessSupport.retryPauseMicroseconds)
+                }
             }
-            if success { return true }
-            if attempt < retries {
-                usleep(BrightnessSupport.retryPauseMicroseconds)
-            }
+            return success
         }
-        return success
     }
 
     private enum DDCProbe: Equatable {
@@ -3017,8 +2936,8 @@ final class BrightnessService: ObservableObject {
         }
         workQueue.async { [weak self] in
             guard let self else { return }
-            if self.dimmedDisplays.contains(id) {
-                self.applySoftwareDim(id, value: 1)
+            if DisplayGammaCoordinator.shared.isSoftwareDimmed(id, fingerprint: Self.displayFingerprint(id)) {
+                _ = self.applySoftwareDim(id, value: 1)
             }
             DispatchQueue.main.async { [weak self] in self?.refresh(force: true) }
         }
@@ -3063,7 +2982,7 @@ final class BrightnessService: ObservableObject {
         stateLock.unlock()
         workQueue.async { [weak self] in
             guard let self else { return }
-            self.applySoftwareDim(id, value: 1)
+            _ = self.applySoftwareDim(id, value: 1)
             DispatchQueue.main.async { [weak self] in self?.refresh(force: true) }
         }
     }
@@ -3108,40 +3027,40 @@ final class BrightnessService: ObservableObject {
                           whileCurrent: () -> Bool = { true }) -> DDCProbe {
         guard let write = BrightnessBridge.writeI2C,
               let read = BrightnessBridge.readI2C else { return .dead }
-        paceDDCCommand(for: id)
-        defer { recordDDCCommandEnd(for: id) }
-        var request = BrightnessSupport.readRequestPacket(code: code)
-        var writeAccepted = false
-        for attempt in 0..<attempts {
-            let writeCycles = BrightnessSupport.ddcProbeWriteCycles(
-                classifyingChannel: classifyingChannel,
-                isFinalAttempt: attempt + 1 == attempts)
-            var requestAccepted = false
-            for _ in 0..<writeCycles {
-                usleep(BrightnessSupport.writePauseMicroseconds)
+        return DDCTransport.withSerializedBus(for: id) {
+            var request = BrightnessSupport.readRequestPacket(code: code)
+            var writeAccepted = false
+            for attempt in 0..<attempts {
+                let writeCycles = BrightnessSupport.ddcProbeWriteCycles(
+                    classifyingChannel: classifyingChannel,
+                    isFinalAttempt: attempt + 1 == attempts)
+                var requestAccepted = false
+                for _ in 0..<writeCycles {
+                    usleep(BrightnessSupport.writePauseMicroseconds)
+                    guard whileCurrent() else { return .dead }
+                    if write(service, chip,
+                             BrightnessSupport.dataAddress,
+                             &request, UInt32(request.count)) == KERN_SUCCESS {
+                        requestAccepted = true
+                        writeAccepted = true
+                    }
+                }
+                usleep(BrightnessSupport.readPauseMicroseconds)
                 guard whileCurrent() else { return .dead }
-                if write(service, chip,
-                         BrightnessSupport.dataAddress,
-                         &request, UInt32(request.count)) == KERN_SUCCESS {
-                    requestAccepted = true
-                    writeAccepted = true
+                var reply = [UInt8](repeating: 0, count: BrightnessSupport.replyLength)
+                if requestAccepted, read(service, chip, 0,
+                        &reply, UInt32(reply.count)) == KERN_SUCCESS,
+                   let parsed = BrightnessSupport.parseReply(reply, code: code) {
+                    return .replied(current: parsed.current, maximum: parsed.maximum)
+                }
+                if attempt + 1 < attempts {
+                    usleep(BrightnessSupport.retryPauseMicroseconds)
                 }
             }
-            usleep(BrightnessSupport.readPauseMicroseconds)
-            guard whileCurrent() else { return .dead }
-            var reply = [UInt8](repeating: 0, count: BrightnessSupport.replyLength)
-            if requestAccepted, read(service, chip, 0,
-                    &reply, UInt32(reply.count)) == KERN_SUCCESS,
-               let parsed = BrightnessSupport.parseReply(reply, code: code) {
-                return .replied(current: parsed.current, maximum: parsed.maximum)
+            switch BrightnessSupport.channelOutcome(writeAccepted: writeAccepted, replyParsed: false) {
+            case .writeOnly: return .writeOnly
+            case .live, .dead: return .dead
             }
-            if attempt + 1 < attempts {
-                usleep(BrightnessSupport.retryPauseMicroseconds)
-            }
-        }
-        switch BrightnessSupport.channelOutcome(writeAccepted: writeAccepted, replyParsed: false) {
-        case .writeOnly: return .writeOnly
-        case .live, .dead: return .dead
         }
     }
 
@@ -3664,75 +3583,18 @@ final class BrightnessService: ObservableObject {
         return true
     }
 
-    /// External displays hang off the IORegistry as a framebuffer entry
-    /// (identity: EDID UUID, product attributes) followed by its AV service
-    /// proxy (the I2C endpoint, tagged with its location). Only proxies
-    /// marked External accept DDC; the built-in panel's proxy is Embedded.
+    /// External displays hang off the IORegistry as Apple Silicon AV service
+    /// proxies (`DCPAVServiceProxy`) or, on Intel and Hackintosh systems, as
+    /// `IOFramebuffer` entries exposing public `IOI2CInterface` buses.
     private static func externalServices() -> [ExternalService] {
-        guard let createWithService = BrightnessBridge.createWithService else { return [] }
-        var results: [ExternalService] = []
-        let root = IORegistryGetRootEntry(kIOMainPortDefault)
-        defer { IOObjectRelease(root) }
-        var iterator = io_iterator_t()
-        guard IORegistryEntryCreateIterator(root, kIOServicePlane,
-                                            IOOptionBits(kIORegistryIterateRecursively),
-                                            &iterator) == KERN_SUCCESS else { return [] }
-        defer { IOObjectRelease(iterator) }
-
-        var pending = BrightnessSupport.ServiceIdentity()
-        var ordinal = 0
-        while true {
-            let entry = IOIteratorNext(iterator)
-            guard entry != IO_OBJECT_NULL else { break }
-            defer { IOObjectRelease(entry) }
-            var nameBuffer = [CChar](repeating: 0, count: 128)
-            guard IORegistryEntryGetName(entry, &nameBuffer) == KERN_SUCCESS else { continue }
-            let name = String(cString: nameBuffer)
-
-            if name.contains("AppleCLCD2") || name.contains("IOMobileFramebufferShim") {
-                ordinal += 1
-                pending = BrightnessSupport.ServiceIdentity()
-                pending.ordinal = ordinal
-                if let uuid = Self.property(entry, "EDID UUID") as? String {
-                    pending.edidUUID = uuid
-                }
-                var path = [CChar](repeating: 0, count: 512)
-                if IORegistryEntryGetPath(entry, kIOServicePlane, &path) == KERN_SUCCESS {
-                    pending.ioDisplayLocation = String(cString: path)
-                }
-                if let attributes = Self.property(entry, "DisplayAttributes") as? NSDictionary,
-                   let product = attributes["ProductAttributes"] as? NSDictionary {
-                    pending.productName = product["ProductName"] as? String ?? ""
-                    pending.serialNumber = (product["SerialNumber"] as? NSNumber)?.int64Value ?? 0
-                }
-            } else if name == "DCPAVServiceProxy" {
-                guard let location = Self.property(entry, "Location") as? String,
-                      location == "External",
-                      let service = createWithService(kCFAllocatorDefault, entry)?.takeRetainedValue()
-                else { continue }
-                var entryID: UInt64 = 0
-                let hasID = IORegistryEntryGetRegistryEntryID(entry, &entryID) == KERN_SUCCESS
-                results.append(ExternalService(
-                    identity: pending, service: service, registryEntryID: hasID ? entryID : nil,
-                    chipAddress: BrightnessSupport.ddcChipAddress(
-                        epicProviderClass: Self.ancestorProperty(entry, "EPICProviderClass") as? String)))
-            }
+        DDCTransport.discoverAllExternalEndpoints().map { endpoint in
+            ExternalService(
+                identity: endpoint.identity,
+                service: endpoint.service,
+                registryEntryID: endpoint.registryEntryID,
+                chipAddress: endpoint.chipAddress
+            )
         }
-        return results
-    }
-
-    /// The EPIC endpoint a proxy hangs from names the hardware behind it,
-    /// which tells a service behind the HDMI converter apart from the rest.
-    /// Search upward rather than trust one exact registry shape.
-    private static func ancestorProperty(_ entry: io_service_t, _ key: String) -> AnyObject? {
-        IORegistryEntrySearchCFProperty(entry, kIOServicePlane, key as CFString, kCFAllocatorDefault,
-                                        IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents))
-    }
-
-    private static func property(_ entry: io_service_t, _ key: String) -> AnyObject? {
-        IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault,
-                                        IOOptionBits(kIORegistryIterateRecursively))?
-            .takeRetainedValue()
     }
 }
 
@@ -3773,13 +3635,45 @@ enum BrightnessBridge {
         symbol(coreDisplayHandle, "CoreDisplay_DisplayCreateInfoDictionary")
     static let createWithService: CreateWithServiceFn? =
         symbol(coreDisplayHandle, "IOAVServiceCreateWithService")
-    static let writeI2C: WriteI2CFn? =
+    static let avWriteI2C: WriteI2CFn? =
         symbol(coreDisplayHandle, "IOAVServiceWriteI2C")
-    static let readI2C: ReadI2CFn? =
+    static let avReadI2C: ReadI2CFn? =
         symbol(coreDisplayHandle, "IOAVServiceReadI2C")
 
+    private static let unifiedWriteI2C: WriteI2CFn = { service, chip, dataAddress, pointer, length in
+        if let intelChannel = service as? FramebufferI2CChannel {
+            let buffer = UnsafeBufferPointer(start: pointer.assumingMemoryBound(to: UInt8.self),
+                                             count: Int(length))
+            return intelChannel.writeI2C(chipAddress: chip, dataAddress: dataAddress, bytes: Array(buffer))
+        }
+        guard let avWrite = BrightnessBridge.avWriteI2C else { return kIOReturnUnsupported }
+        return avWrite(service, chip, dataAddress, pointer, length)
+    }
+
+    private static let unifiedReadI2C: ReadI2CFn = { service, chip, dataAddress, pointer, length in
+        if let intelChannel = service as? FramebufferI2CChannel {
+            var copy = [UInt8](repeating: 0, count: Int(length))
+            let status = intelChannel.readI2C(chipAddress: chip, buffer: &copy)
+            if status == KERN_SUCCESS {
+                copy.withUnsafeBytes { raw in
+                    if let base = raw.baseAddress {
+                        memcpy(pointer, base, Int(length))
+                    }
+                }
+            }
+            return status
+        }
+        guard let avRead = BrightnessBridge.avReadI2C else { return kIOReturnUnsupported }
+        return avRead(service, chip, dataAddress, pointer, length)
+    }
+
+    static let writeI2C: WriteI2CFn? =
+        (avWriteI2C != nil || DDCTransport.intelI2CAvailable) ? unifiedWriteI2C : nil
+    static let readI2C: ReadI2CFn? =
+        (avReadI2C != nil || DDCTransport.intelI2CAvailable) ? unifiedReadI2C : nil
+
     static var ddcAvailable: Bool {
-        createWithService != nil && writeI2C != nil && readI2C != nil
+        (createWithService != nil && avWriteI2C != nil && avReadI2C != nil) || DDCTransport.intelI2CAvailable
     }
 
     private static func symbol<T>(_ handle: UnsafeMutableRawPointer?, _ name: String) -> T? {

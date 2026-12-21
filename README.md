@@ -1,23 +1,23 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/logo-dark.svg">
-    <img src="docs/assets/readme/logo.svg" width="220" alt="Vorssaint logo">
+    <img src="docs/assets/readme/logo.svg" width="220" alt="Vorssaint Utils Intel logo">
   </picture>
 </p>
 
-<h1 align="center">Vorssaint Utils (Universal Edition)</h1>
+<h1 align="center">Vorssaint Utils Intel (Universal 2 Edition)</h1>
 
 <p align="center">
   One menu bar icon doing the job of a dozen paid Mac apps.<br>
-  <strong>Native Universal 2 (Apple Silicon &amp; Intel x86_64)</strong> · Fork maintained by <a href="https://github.com/aleramosdev">@aleramosdev</a>.<br>
-  Free, open source, and everything runs locally on your Mac.
+  <strong>Native Universal 2 (Apple Silicon &amp; Intel x86_64)</strong> · Independent GPL-3.0 fork maintained by <a href="https://github.com/aleramosdev">@aleramosdev</a>.<br>
+  Free, open source, local-first — with its own bundle ID (<code>dev.aleramos.vorssaint-utils-intel</code>), own signing identity, and zero uploads to upstream servers.
 </p>
 
 <p align="center">
-  <a href="#about-this-fork">About this Fork</a> ·
+  <a href="#independent-community-fork--trademark-compliance">About Vorssaint Utils Intel</a> ·
   <a href="#install">Install</a> ·
   <a href="#everything-it-does">Features</a> ·
-  <a href="#private-by-default">Privacy</a> ·
+  <a href="docs/PRIVACY.md">Privacy &amp; Network</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/aleramosdev/vorssaint-utils-intel/releases">Releases</a>
 </p>
@@ -25,44 +25,27 @@
 <p align="center">
   <a href="https://github.com/aleramosdev/vorssaint-utils-intel/releases"><img src="https://img.shields.io/github/v/release/aleramosdev/vorssaint-utils-intel?label=release&color=4c8dff" alt="Latest release"></a>
   <a href="https://github.com/aleramosdev/vorssaint-utils-intel/releases"><img src="https://img.shields.io/github/downloads/aleramosdev/vorssaint-utils-intel/total?color=4c8dff" alt="Downloads"></a>
-  <a href="https://github.com/aleramosdev/vorssaint-utils-intel/actions/workflows/ci.yml"><img src="https://github.com/aleramosdev/vorssaint-utils-intel/actions/workflows/ci.yml/badge.svg?branch=main&event=push" alt="CI status"></a>
-  <a href="https://github.com/aleramosdev/vorssaint-utils-intel/actions/workflows/auto-upstream-sync-and-release.yml"><img src="https://github.com/aleramosdev/vorssaint-utils-intel/actions/workflows/auto-upstream-sync-and-release.yml/badge.svg?branch=main" alt="Upstream Sync & Release"></a>
+  <a href="https://github.com/aleramosdev/vorssaint-utils-intel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/aleramosdev/vorssaint-utils-intel/ci.yml?branch=main&label=CI" alt="CI status"></a>
   <a href="#what-you-need"><img src="https://img.shields.io/badge/macOS-14%2B%20Universal%20(Apple%20Silicon%20%26%20Intel)-black" alt="macOS 14 and newer, Apple Silicon & Intel"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License GPL 3.0 or later"></a>
 </p>
 
 > [!NOTE]
-> ### 🍎 & 💻 About this Fork (Universal & Intel Edition)
-> This repository is a maintained fork of the original [vorssaint/vorssaint-utils](https://github.com/vorssaint/vorssaint-utils).
+> ### Independent Community Fork &amp; Trademark Compliance
+> **Vorssaint Utils Intel** (`dev.aleramos.vorssaint-utils-intel`) is an independent, GPL-3.0-or-later community fork based on the open-source codebase of [vorssaint/vorssaint-utils](https://github.com/vorssaint/vorssaint-utils).
+> It is **not affiliated with, endorsed by, or officially distributed by Vorssaint**. To fully respect upstream's [TRADEMARKS.md](TRADEMARKS.md) and coexist cleanly alongside the official app:
+> - **Distinct identity & coexistence:** own app bundle (`Vorssaint Utils Intel`), own bundle identifier (`dev.aleramos.vorssaint-utils-intel`), own extensions (`VorssaintUtilsIntelWidgets.appex`, `VorssaintUtilsIntelFinderNewFile.appex`), own signing identity (`Vorssaint Utils Intel Signing`), and own update feed (`aleramosdev/vorssaint-utils-intel`).
+> - **Zero upstream servers:** all references to `screenshots.vorssaint.com` have been removed. Temporary cloud link sharing is disabled by default (strictly local native macOS Share / Copy / Save unless you configure your own self-hosted HTTPS server), and **Send Feedback** opens a transparent pre-filled GitHub Issue on this repository instead of posting to any remote backend.
+> - **Full transparent network list:** see [docs/PRIVACY.md](docs/PRIVACY.md) for every optional on-demand network request (GitHub release checks, Cloudflare SpeedTest when clicked, LRCLib lyrics when enabled, etc.).
 >
-> While the upstream project is strictly compiled for Apple Silicon (`arm64`), **this fork brings full native Universal 2 architecture support (`arm64` + `x86_64`)**, ensuring it runs natively on both Apple Silicon Macs and Intel Macs (including Hackintosh computers).
+> **Key Enhancements in Vorssaint Utils Intel (v4.0+):**
+> - **Universal 2 Binaries &amp; Checksums:** `Vorssaint Utils Intel`, `VorssaintUtilsIntelWidgets.appex`, `VorssaintUtilsIntelFinderNewFile.appex`, `dev.aleramos.vorssaint-utils-intel.fan-control`, and `libVorssaintUtilsIntelNowPlaying.dylib` compiled natively for `arm64` + `x86_64`, distributed with `.dmg.sha256` checksums.
+> - **Native macOS Desktop Widgets + Personalization:** Batteries (Mac, Magic accessories, AirPods/Beats L/R/Case, BLE peripherals, Gamepads, and optional iPhone/iPad USB &amp; Wi-Fi via user-installed `libimobiledevice`), System Monitor (CPU/RAM/Temp/Disk), and AI Usage (Today / 7d / 30d), with native right-click **Edit Widget…** (`AppIntentConfiguration`) and **Settings → Desktop Widgets**.
+> - **Expanded AI Agents Hub:** Google Antigravity, Gemini CLI, Cline / Roo Code, Ollama &amp; LM Studio alongside Claude Code, Codex, OpenCode, GitHub Copilot, and Cursor — all read locally.
+> - **Intel SMC Sensors, Fan Control &amp; Hardware Reliability:** Intel CPU Core/Die temperatures (`TC0C`–`TCFC`, `TC0D`–`TC3D`, `TC0P`), CPU Package &amp; System Power (`PCPC`, `PCPG`, `PCPT`, `PCPR`), Intel/AMD GPU sensors (`TCGC`, `TG*`), dynamic XPC signing, and Intel Lock Screen Dynamic Island fix.
+> - **Intel MacPorts Support, Deep System Cleaner, App Trash Watcher &amp; Permission-Safe Installer:** Native MacPorts (`/opt/local/bin/port`) manager, developer cache deep cleaner, background app-uninstall leftover detector, and `Tools/install.sh --stable-signing` so macOS TCC grants persist across updates.
 >
-> **Key Enhancements in this Fork:**
-> - **Universal 2 Binaries & Checksums:** `Vorssaint`, `VorssaintFinderNewFile.appex` (Finder New File extension), `com.vorssaint.utils.fan-control` helper, and `libVorssaintNowPlaying.dylib` are all compiled with dual-slice (`arm64` + `x86_64`) fat architectures, distributed with `.dmg.sha256` checksums.
-> - **Intel SMC Sensors, Fan Control & Hardware Reliability:** Native sensor discovery for Intel CPU Core/Die temperatures (`TC0C`–`TCFC`, `TC0D`–`TC3D`, `TC0P`), CPU Package & System Power in Watts (`PCPC`, `PCPG`, `PCPT`, `PCPR`), Intel/AMD GPU sensors (`TCGC`, `TG*`, `TC0G*`) across System Monitor, `--sensors`, and Fan Control curves, dynamic XPC signing for local/Developer ID builds, Intel Lock Screen Dynamic Island fix, and improved non-admin Clamshell sudoers diagnostics.
-> - **Intel MacPorts Support, Homebrew Protection & Permission-Safe Installer:** Native MacPorts (`/opt/local/bin/port`) package management (installed, outdated, search, details, and safe Terminal actions) for Intel Macs where Homebrew is unavailable, automatic Homebrew protection for blocked Intel source builds, Recommended/Optional update badges, and `Tools/install.sh --stable-signing` (including nested Finder extension re-signing) to preserve macOS Accessibility and Screen Recording grants across updates.
-> - **Dynamic Island & Community Polish:** Camera/microphone privacy dots, Quiet Hours for passive notices, local Claude Code live hooks (sessions, tool approvals, plan reviews & questions on `127.0.0.1:47615`), 1–95% typeable Keep Awake battery limit, smooth in-place Audio Priority drag reordering, Window Edge Snap cancellation hardening, and an opt-out toggle for post-update support popups.
-> - **HDR Headroom & Display Controls:** Support for external displays and Hackintosh video setups.
-> - **Automated In-App Updates & CI/CD:** The built-in updater points to `aleramosdev/vorssaint-utils-intel`, backed by dual-toolchain macOS CI (`macos-15` Swift 6.0.3 + `macos-26` Universal 2) and automated upstream sync releases.
->
-> All credit for original product design and features goes to the upstream [Vorssaint](https://github.com/vorssaint/vorssaint-utils) team.
-
-<p align="center">
-  <a href="https://buymeacoffee.com/vorssaint">
-    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="217" height="60" alt="Buy Me a Coffee">
-  </a>
-</p>
-
-<p align="center">
-  For anything private, email
-  <a href="mailto:hello@vorssaint.com"><strong>hello@vorssaint.com</strong></a>.
-</p>
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/53716?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-53716" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/53716" alt="vorssaint/vorssaint-utils | Trendshift" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/53716?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-53716" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/53716/weekly?language=Swift" alt="vorssaint/vorssaint-utils | Trendshift weekly ranking" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/53716?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-53716" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/53716/monthly?language=Swift" alt="vorssaint/vorssaint-utils | Trendshift monthly ranking" width="250" height="55"></a>
-</p>
+> Full copyright credit for the original upstream design and source code goes to the [vorssaint/vorssaint-utils](https://github.com/vorssaint/vorssaint-utils) authors under GPL-3.0-or-later.
 
 <p align="center">
   <img src="docs/assets/readme/panel-mixer.png" width="196" alt="Volume mixer with per app sliders, one app boosted past 100 percent">
@@ -198,13 +181,13 @@ curl -fsSL https://raw.githubusercontent.com/aleramosdev/vorssaint-utils-intel/m
 
 Grab the Universal DMG from the [Releases Page](https://github.com/aleramosdev/vorssaint-utils-intel/releases):
 
-1. Download `Vorssaint-<version>.dmg` (and optionally verify with `shasum -a 256 -c Vorssaint-<version>.dmg.sha256`).
-2. Open the disk image and drag **Vorssaint** into your **Applications** folder.
-3. Launch Vorssaint. If macOS Gatekeeper displays *"Apple could not verify Vorssaint"* (community builds without a paid Apple Developer ID are not Apple-notarized), open **System Settings → Privacy & Security → Open Anyway**, or clear the download quarantine attribute with:
+1. Download `VorssaintUtilsIntel-<version>.dmg` (and optionally verify with `shasum -a 256 -c VorssaintUtilsIntel-<version>.dmg.sha256`).
+2. Open the disk image and drag **Vorssaint Utils Intel** into your **Applications** folder.
+3. Launch Vorssaint Utils Intel. If macOS Gatekeeper displays *"Apple could not verify Vorssaint Utils Intel"* (community builds without a paid Apple Developer ID are not Apple-notarized), open **System Settings → Privacy & Security → Open Anyway**, or clear the download quarantine attribute with:
    ```sh
-   xattr -dr com.apple.quarantine /Applications/Vorssaint.app
+   xattr -dr com.apple.quarantine /Applications/Vorssaint Utils Intel.app
    ```
-4. All future updates are checked and installed automatically directly through this fork's releases.
+4. All future updates are checked and installed automatically directly through this repository's releases.
 
 > [!TIP]
 > **For maintainers with an Apple Developer Program account:** configure the GitHub Actions secrets `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD`, `NOTARY_API_KEY_P8`, `NOTARY_KEY_ID`, and `NOTARY_ISSUER_ID` to automatically sign and Apple-notarize every Universal 2 release DMG.
@@ -248,10 +231,10 @@ Vorssaint is free and open source. If the app has been useful to you and you’d
 
 - App icon designed by [@divisionseven](https://github.com/divisionseven)
 
-## License
+## License & Attribution
 
-[GPL 3.0 or later](LICENSE), copyright 2026 Vorssaint. The license covers the source code; the Vorssaint name, logo and look are covered separately in [TRADEMARKS.md](TRADEMARKS.md).
+[GPL 3.0 or later](LICENSE). Original upstream source code © 2026 [Vorssaint](https://github.com/vorssaint/vorssaint-utils); Universal 2 & Vorssaint Utils Intel fork additions © 2026 [@aleramosdev](https://github.com/aleramosdev) and contributors. Vorssaint Utils Intel uses its own name, icon, bundle identifier (`dev.aleramos.vorssaint-utils-intel`), signing identity, and update feed in full compliance with upstream's [TRADEMARKS.md](TRADEMARKS.md).
 
 <p align="center">
-  <sub>Made by <a href="https://x.com/vorssaint">@vorssaint</a></sub>
+  <sub>Vorssaint Utils Intel Universal Edition maintained by <a href="https://github.com/aleramosdev">@aleramosdev</a> · Based on <a href="https://github.com/vorssaint/vorssaint-utils">vorssaint/vorssaint-utils</a> (GPL-3.0)</sub>
 </p>

@@ -71,6 +71,15 @@ enum BrightnessStepTests {
         var routes: [UInt32: Route] = [:]
         var committed: [Double] = []
         var dimmedDisplays = Set<UInt32>()
+        static func displayFingerprint(_ id: UInt32) -> String { "display-\(id)" }
+        struct DisplayGammaCoordinator {
+            static weak var owner: Fixture?
+            static var shared: DisplayGammaCoordinator { DisplayGammaCoordinator() }
+            func isSoftwareDimmed(_ id: UInt32, fingerprint: String) -> Bool {
+                Self.owner?.dimmedDisplays.contains(id) == true
+            }
+        }
+        init() { DisplayGammaCoordinator.owner = self }
         var writes: [UInt16] = []
         var refreshes = 0
         func refresh(force: Bool = false) { refreshes += 1 }

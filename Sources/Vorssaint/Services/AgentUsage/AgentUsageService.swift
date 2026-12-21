@@ -80,6 +80,16 @@ final class AgentUsageService: ObservableObject {
     private var online = true
     /// The AI page is on the island, which asks Claude Code more often.
     private var pageVisible = false
+    /// An installed AI Usage desktop widget keeps usage scanning active even
+    /// when the Dynamic Island / Notch Agents section is disabled.
+    private var widgetMonitoring = false
+    /// Preserves the incremental progress archive when shutting down on quit
+    /// after widget monitoring is released.
+    private var preserveArchiveOnNextStop = false
+
+    private var isDemandActive: Bool {
+        NotchAgentSupport.isUsageTrackingNeeded(widgetActive: widgetMonitoring)
+    }
 
     // Confined to `queue`.
     private var readerSession = -1
@@ -121,9 +131,28 @@ final class AgentUsageService: ObservableObject {
 
     private init() {}
 
+    /// Keeps agent log scanning active while the AI Usage desktop widget is
+    /// installed, even when the Dynamic Island AI section is turned off.
+    func setWidgetMonitoring(_ active: Bool, preserveArchive: Bool = false) {
+        let update = { [weak self] in
+            guard let self, self.widgetMonitoring != active else { return }
+            self.widgetMonitoring = active
+            if !active && preserveArchive {
+                self.preserveArchiveOnNextStop = true
+            }
+            self.syncWithPreferences()
+            self.preserveArchiveOnNextStop = false
+        }
+        if Thread.isMainThread {
+            update()
+        } else {
+            DispatchQueue.main.async(execute: update)
+        }
+    }
+
     func syncWithPreferences() {
         CodexProfileLimitsService.shared.synchronize()
-        guard NotchAgentSupport.isEnabled() else { stop(); return }
+        guard isDemandActive else { stop(); return }
         let wanted = NotchAgentSupport.providers()
         let profile = ClaudeAccountProfile.selected()
         let showingPage = pageVisible
@@ -185,12 +214,17 @@ final class AgentUsageService: ObservableObject {
     }
 
     func stop(keepingProgress keeps: Bool = true, pausingAccounts: Bool = true) {
+        if keeps && widgetMonitoring {
+            if pausingAccounts { CodexProfileLimitsService.shared.pause() }
+            pageVisible = false
+            return
+        }
         if pausingAccounts { CodexProfileLimitsService.shared.pause() }
         pageVisible = false
         // A first read still going stops at its next chunk, so the wait
         // below is short.
         if running { cancellation.cancel() }
-        settleArchive(keeping: keeps && NotchAgentSupport.isEnabled())
+        settleArchive(keeping: keeps && (isDemandActive || preserveArchiveOnNextStop))
         guard running else { return }
         running = false
         cancelClaudeLimits()
@@ -488,7 +522,8 @@ final class AgentUsageService: ObservableObject {
             } else {
                 exists = stat(path, &info) == 0
             }
-            let cursorRewrite = cursor.provider == .cursor && exists && AgentLogCursor.modificationDate(info) != cursor.modified
+            let cursorRewrite = (cursor.provider == .cursor || cursor.provider == .cline)
+                && exists && AgentLogCursor.modificationDate(info) != cursor.modified
             guard !exists || UInt64(max(0, info.st_size)) != cursor.offset
                     || UInt64(info.st_ino) != cursor.identity || cursorRewrite else { continue }
             if read(path, provider: cursor.provider) { changed = true }

@@ -261,9 +261,15 @@ final class AppUninstaller: ObservableObject {
                     signing.groupIDs, selectedURL: selectedURL,
                     knownApplications: knownApplications)
                 : []
+            let otherInstalledBundleIDs = Set(
+                knownApplicationIDs
+                    .filter { $0.url != selectedURL }
+                    .map { $0.bundleID.lowercased() }
+            )
             let found = Self.collect(appURL: selectedURL,
                                      primaryBundleID: bundleID,
                                      exclusiveBundleIDs: exclusiveBundleIDs,
+                                     otherInstalledBundleIDs: otherInstalledBundleIDs,
                                      teamIDs: signing.teamIDs,
                                      exclusiveGroupIDs: exclusiveGroupIDs,
                                      cancellation: cancellation)
@@ -300,7 +306,7 @@ final class AppUninstaller: ObservableObject {
 
     func retryHomebrewCheck() {
         guard phase == .results, homebrewCheckFailed, let target else { return }
-        select(appURL: target.url, trashMove: targetTrashMove)
+        _ = select(appURL: target.url, trashMove: targetTrashMove)
     }
 
     /// Drops the refusal note, for an uninstaller view that opens or closes.
@@ -469,6 +475,8 @@ final class AppUninstaller: ObservableObject {
                     continue
                 }
                 do {
+                    AppInventoryTracker.bootoutUserLaunchAgentIfNeeded(
+                        at: item.url, home: FileManager.default.homeDirectoryForCurrentUser)
                     try fm.trashItem(at: item.url, resultingItemURL: nil)
                     if item.category == .app { removedTarget = true }
                     freed += item.size
@@ -640,6 +648,7 @@ final class AppUninstaller: ObservableObject {
     private static func collect(appURL: URL,
                                 primaryBundleID: String,
                                 exclusiveBundleIDs: Set<String>,
+                                otherInstalledBundleIDs: Set<String> = [],
                                 teamIDs: Set<String>,
                                 exclusiveGroupIDs: Set<String>,
                                 cancellation: UninstallerSupport.ScanCancellation) -> [Leftover] {
@@ -697,6 +706,20 @@ final class AppUninstaller: ObservableObject {
         }
         guard !cancellation.isCancelled else { return [] }
         paths += matches.joined()
+        if exclusiveBundleIDs.contains(primaryBundleID) {
+            for receiptURL in AppInventoryTracker.receiptLeftoverURLs(
+                for: primaryBundleID,
+                otherInstalledBundleIDs: otherInstalledBundleIDs
+            ) {
+                paths.append(ScanCandidate(url: receiptURL,
+                                           category: .other,
+                                           ownerBundleID: primaryBundleID,
+                                           ownerGroupID: nil,
+                                           evidenceBundleID: primaryBundleID,
+                                           confidence: .related,
+                                           include: false))
+            }
+        }
 
         // Last line of defense: nothing outside the scanned roots (or the app
         // bundle itself) may ever reach the removal list.

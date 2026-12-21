@@ -13,6 +13,8 @@ enum SystemMonitorPlanTests {
         var fullMonitorVisible = false
         var notchVisible = false
         var notchAccessoryMonitoring = false
+        var widgetBatteryMonitoring = false
+        var widgetSystemMonitoring = false
         static var fanTelemetryAvailable: Bool { true }
     }
 
@@ -130,5 +132,41 @@ enum SystemMonitorPlanTests {
         suite.expect(monitor.currentPlan(defaults: defaults).needPeripheralBattery,
                      "the island's Battery detail still lists peripherals with the Power row hidden")
         monitor.notchDetailNeeds = .none
+        monitor.widgetBatteryMonitoring = true
+        suite.expect(monitor.currentPlan(defaults: defaults).needPeripheralBattery,
+                     "desktop battery widgets activate Bluetooth and BLE peripheral battery sampling")
+        monitor.widgetBatteryMonitoring = false
+
+        // Desktop System Monitor widget enables CPU, memory, disk, CPU/GPU temp and power
+        // even when all menu bar metrics, panels, and alerts are turned off.
+        defaults.set(true, forKey: AppFeature.monitorCPU.availabilityKey)
+        defaults.set(true, forKey: AppFeature.monitorGPU.availabilityKey)
+        defaults.set(true, forKey: AppFeature.monitorMemory.availabilityKey)
+        defaults.set(true, forKey: AppFeature.monitorDisk.availabilityKey)
+        defaults.set(true, forKey: AppFeature.monitorPower.availabilityKey)
+        defaults.set(false, forKey: DefaultsKey.menuBarCPU)
+        defaults.set(false, forKey: DefaultsKey.menuBarMemory)
+        defaults.set(false, forKey: DefaultsKey.menuBarDiskUsage)
+        defaults.set(false, forKey: DefaultsKey.menuBarDiskActivity)
+        defaults.set(false, forKey: DefaultsKey.menuBarCPUTemperature)
+        defaults.set(false, forKey: DefaultsKey.menuBarGPUTemperature)
+        defaults.set(false, forKey: DefaultsKey.menuBarPower)
+        monitor.widgetSystemMonitoring = true
+        let widgetSystemPlan = monitor.currentPlan(defaults: defaults)
+        suite.expect(widgetSystemPlan.needCPU
+                     && widgetSystemPlan.needMemory
+                     && widgetSystemPlan.needDisk
+                     && widgetSystemPlan.needCPUTemperature
+                     && widgetSystemPlan.needGPUTemperature
+                     && widgetSystemPlan.needPower
+                     && !widgetSystemPlan.needCPUCores
+                     && !widgetSystemPlan.needNetwork
+                     && !widgetSystemPlan.needGPUUsage,
+                     "desktop system widget enables CPU, memory, disk, temperatures and power without menu bar metrics")
+        defaults.set(false, forKey: AppFeature.monitorCPU.availabilityKey)
+        let gatedWidgetPlan = monitor.currentPlan(defaults: defaults)
+        suite.expect(!gatedWidgetPlan.needCPU && !gatedWidgetPlan.needCPUTemperature && gatedWidgetPlan.needMemory,
+                     "desktop system widget still respects feature availability gates")
+        monitor.widgetSystemMonitoring = false
     }
 }

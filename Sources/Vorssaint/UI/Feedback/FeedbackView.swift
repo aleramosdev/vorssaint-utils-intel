@@ -139,6 +139,15 @@ struct FeedbackView: View {
                     Text(strings.sending)
                         .foregroundStyle(.secondary)
                 }
+                Button(l10n.s.menuCopy) {
+                    FeedbackService.shared.copyToClipboard(
+                        kind: kind,
+                        message: message,
+                        diagnostics: includeDiagnostics ? diagnostics : nil
+                    )
+                }
+                .controlSize(.large)
+                .disabled(!canSend)
                 Button(strings.sendButton) { send() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -167,7 +176,7 @@ struct FeedbackView: View {
 
     private var diagnosticsPreview: some View {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 5) {
-            diagnosticRow("Vorssaint", "\(diagnostics.appVersion) (\(diagnostics.appBuild))")
+            diagnosticRow(AppInfo.name, "\(diagnostics.appVersion) (\(diagnostics.appBuild))")
             diagnosticRow("macOS", diagnostics.macOS)
             if let model = diagnostics.macModel { diagnosticRow("Mac", model) }
             diagnosticRow(l10n.s.languageLabel, diagnostics.language)

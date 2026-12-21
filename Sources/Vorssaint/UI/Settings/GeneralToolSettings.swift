@@ -34,6 +34,7 @@ struct GeneralToolSettings: View {
                         }
                     }
                     .settingsSectionAnchor(.panelConfiguration, cornerRadius: 16)
+                    MenuBarOrganizerCard()
                 case .mixer:
                     MixerSection(settingsMode: true)
                         .settingsSectionAnchor(.mixer, cornerRadius: 16)
@@ -58,6 +59,59 @@ struct GeneralToolSettings: View {
             .frame(maxWidth: .infinity)
             .padding(22)
         }
+    }
+}
+
+/// Native Menu Bar Icon Organizer card living directly inside Menu Bar settings.
+private struct MenuBarOrganizerCard: View {
+    @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var organizer = MenuBarOrganizerService.shared
+    @AppStorage(DefaultsKey.menuBarOrganizerEnabled) private var enabled = false
+    @AppStorage(DefaultsKey.menuBarOrganizerAutoCollapseSeconds) private var autoCollapse = 10
+
+    private var strings: MenuBarOrganizerStrings { FeatureStrings.menuBarOrganizer(l10n.language) }
+
+    var body: some View {
+        SettingsCard(title: strings.cardTitle) {
+            SettingsRow(symbol: "chevron.left.circle", title: strings.enableToggle, caption: strings.enableCaption) {
+                Toggle(strings.enableToggle, isOn: $enabled)
+                    .labelsHidden()
+                    .onChange(of: enabled) { _, _ in
+                        organizer.syncWithPreferences()
+                    }
+            }
+            if enabled {
+                SettingsRow(symbol: "timer", title: strings.autoCollapseLabel) {
+                    Picker(strings.autoCollapseLabel, selection: $autoCollapse) {
+                        ForEach(MenuBarOrganizerSupport.autoCollapseChoices, id: \.self) { seconds in
+                            if seconds == 0 {
+                                Text(strings.autoCollapseNever).tag(seconds)
+                            } else {
+                                Text(String(format: strings.autoCollapseSecondsFormat, seconds)).tag(seconds)
+                            }
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 110)
+                    .onChange(of: autoCollapse) { _, _ in
+                        organizer.syncWithPreferences()
+                    }
+                }
+                HStack {
+                    Text(strings.usageHint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button(strings.toggleNowButton) {
+                        organizer.toggle()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+        .toggleStyle(.switch)
     }
 }
 

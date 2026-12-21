@@ -80,10 +80,56 @@ private final class FanControlOwnership {
     deinit { release() }
 }
 
+private final class BatteryChargeLimitOwnership {
+    private let markerPath = "/var/run/vorssaint-intel-battery-limit.active"
+
+    func markerExists() -> Bool {
+        var info = stat()
+        guard lstat(markerPath, &info) == 0 else { return false }
+        return info.st_uid == 0 && (info.st_mode & S_IFMT) == S_IFREG
+            && (info.st_mode & mode_t(0o077)) == 0 && info.st_nlink == 1
+    }
+
+    func createMarker() -> Bool {
+        if markerExists() { return true }
+        let descriptor = Darwin.open(markerPath,
+                                     O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
+                                     mode_t(0o600))
+        guard descriptor >= 0, secureRegularFile(descriptor) else {
+            if descriptor >= 0 { Darwin.close(descriptor) }
+            return false
+        }
+        let marker = Array("v1\n".utf8)
+        let written = marker.withUnsafeBytes {
+            Darwin.write(descriptor, $0.baseAddress, $0.count)
+        }
+        let synced = fsync(descriptor) == 0
+        Darwin.close(descriptor)
+        if written != marker.count || !synced {
+            _ = unlink(markerPath)
+            return false
+        }
+        return true
+    }
+
+    func removeMarker() -> Bool {
+        !markerExists() || unlink(markerPath) == 0
+    }
+
+    private func secureRegularFile(_ descriptor: Int32) -> Bool {
+        var info = stat()
+        guard fstat(descriptor, &info) == 0 else { return false }
+        return info.st_uid == 0 && (info.st_mode & S_IFMT) == S_IFREG
+            && (info.st_mode & mode_t(0o077)) == 0 && info.st_nlink == 1
+    }
+}
+
 private final class FanControlController {
     private let log = Logger(subsystem: FanControlIdentifiers.helperID, category: "FanControl")
     private let queue = DispatchQueue(label: "com.vorssaint.fan-control.helper")
     private let ownership = FanControlOwnership()
+    private let batteryOwnership = BatteryChargeLimitOwnership()
+    private var softwareInhibitOwner: UUID?
     private var hardware: FanControlHardware?
     private var owner: UUID?
     private var unregisterSession: UUID?
@@ -148,6 +194,123 @@ private final class FanControlController {
             // unregisters it or closes the connection to release the reservation.
             self.unregisterSession = id
             reply(FanControlIPC.encode(.success(.empty)))
+        }
+    }
+
+    func batteryConnectionClosed(_ id: UUID) {
+        queue.async {
+            guard self.softwareInhibitOwner == id else { return }
+            if self.hardware == nil { self.hardware = FanControlHardware() }
+            let state = self.hardware?.restoreBatteryChargeLimit() ?? .unsupported
+            if state.succeeded || !state.supported {
+                self.softwareInhibitOwner = nil
+                _ = self.batteryOwnership.removeMarker()
+                self.log.notice("Restored software-assisted battery charging inhibit after client disconnect")
+            } else {
+                self.log.error("Failed to restore software-assisted battery charging inhibit after client disconnect")
+            }
+        }
+    }
+
+    func prepareForUnregisterWithBatteryCheck(session id: UUID, reply: @escaping (Data) -> Void) {
+        prepareForUnregister(session: id) { data in
+            guard let response = FanControlIPC.decode(data), response.succeeded else {
+                reply(data)
+                return
+            }
+            self.queue.async {
+                guard self.unregisterSession == id else {
+                    reply(FanControlIPC.encode(.failure(.alreadyControlled)))
+                    return
+                }
+                if self.batteryOwnership.markerExists() || self.softwareInhibitOwner != nil {
+                    if self.hardware == nil { self.hardware = FanControlHardware() }
+                    let state = self.hardware?.restoreBatteryChargeLimit() ?? .unsupported
+                    if state.succeeded || !state.supported {
+                        self.softwareInhibitOwner = nil
+                        _ = self.batteryOwnership.removeMarker()
+                    } else {
+                        self.unregisterSession = nil
+                        reply(FanControlIPC.encode(.failure(.controlFailed)))
+                        return
+                    }
+                }
+                reply(data)
+            }
+        }
+    }
+
+    func batteryChargeStatus(reply: @escaping (Data) -> Void) {
+        queue.async {
+            guard self.unregisterSession == nil else {
+                reply(BatteryChargeLimitPolicy.encode(.unsupported))
+                return
+            }
+            if self.hardware == nil { self.hardware = FanControlHardware() }
+            let state = self.hardware?.batteryChargeLimitStatus() ?? .unsupported
+            reply(BatteryChargeLimitPolicy.encode(state))
+        }
+    }
+
+    func applyBatteryChargeLimit(session id: UUID, limitPercent: Int, inhibitCharging: Bool, reply: @escaping (Data) -> Void) {
+        queue.async {
+            guard self.unregisterSession == nil else {
+                reply(BatteryChargeLimitPolicy.encode(.unsupported))
+                return
+            }
+            if self.hardware == nil { self.hardware = FanControlHardware() }
+            guard let hardware = self.hardware else {
+                reply(BatteryChargeLimitPolicy.encode(.unsupported))
+                return
+            }
+            let hadMarker = self.batteryOwnership.markerExists()
+            _ = self.batteryOwnership.createMarker()
+            let state = hardware.applyBatteryChargeLimit(limitPercent: limitPercent,
+                                                         inhibitCharging: inhibitCharging)
+            if !state.supported && !hadMarker {
+                _ = self.batteryOwnership.removeMarker()
+            } else if state.succeeded {
+                if !state.usesDirectBCLM && state.chargingInhibited {
+                    self.softwareInhibitOwner = id
+                } else if self.softwareInhibitOwner == id && !state.chargingInhibited {
+                    self.softwareInhibitOwner = nil
+                }
+            }
+            reply(BatteryChargeLimitPolicy.encode(state))
+        }
+    }
+
+    func restoreBatteryChargeLimit(reply: @escaping (Data) -> Void) {
+        queue.async {
+            guard self.unregisterSession == nil else {
+                reply(BatteryChargeLimitPolicy.encode(.unsupported))
+                return
+            }
+            if self.hardware == nil { self.hardware = FanControlHardware() }
+            let state = self.hardware?.restoreBatteryChargeLimit() ?? .unsupported
+            if state.succeeded || !state.supported {
+                self.softwareInhibitOwner = nil
+                _ = self.batteryOwnership.removeMarker()
+            }
+            reply(BatteryChargeLimitPolicy.encode(state))
+        }
+    }
+
+    func restoreBatteryChargeLimitIfOwned(completion: @escaping (Bool) -> Void) {
+        queue.async {
+            guard self.batteryOwnership.markerExists() || self.softwareInhibitOwner != nil else {
+                completion(true)
+                return
+            }
+            if self.hardware == nil { self.hardware = FanControlHardware() }
+            let state = self.hardware?.restoreBatteryChargeLimit() ?? .unsupported
+            if state.succeeded || !state.supported {
+                self.softwareInhibitOwner = nil
+                _ = self.batteryOwnership.removeMarker()
+                completion(true)
+            } else {
+                completion(false)
+            }
         }
     }
 
@@ -605,7 +768,19 @@ private final class FanControlSession: NSObject, FanControlXPCProtocol {
     }
 
     func prepareForUnregister(withReply reply: @escaping (Data) -> Void) {
-        controller.prepareForUnregister(session: id, reply: reply)
+        controller.prepareForUnregisterWithBatteryCheck(session: id, reply: reply)
+    }
+
+    func batteryChargeStatus(withReply reply: @escaping (Data) -> Void) {
+        controller.batteryChargeStatus(reply: reply)
+    }
+
+    func applyBatteryChargeLimit(_ limitPercent: Int, inhibitCharging: Bool, withReply reply: @escaping (Data) -> Void) {
+        controller.applyBatteryChargeLimit(session: id, limitPercent: limitPercent, inhibitCharging: inhibitCharging, reply: reply)
+    }
+
+    func restoreBatteryChargeLimit(withReply reply: @escaping (Data) -> Void) {
+        controller.restoreBatteryChargeLimit(reply: reply)
     }
 }
 
@@ -622,6 +797,7 @@ private final class FanControlListenerDelegate: NSObject, NSXPCListenerDelegate 
         connection.exportedInterface = NSXPCInterface(with: FanControlXPCProtocol.self)
         connection.exportedObject = session
         connection.invalidationHandler = { [weak controller] in
+            controller?.batteryConnectionClosed(session.id)
             controller?.connectionClosed(session.id)
         }
         controller.connectionOpened()
@@ -632,24 +808,24 @@ private final class FanControlListenerDelegate: NSObject, NSXPCListenerDelegate 
 
 private func runSelfTest() -> Bool {
     let appleReq = FanControlIdentifiers.codeRequirement(
-        forIdentifier: "com.vorssaint.utils",
+        forIdentifier: "dev.aleramos.vorssaint-utils-intel",
         identity: .init(appleTeamID: "ABC1234567", leafCertificateSHA1: "deadbeef"),
         isDevelopment: false
     )
     let localReq = FanControlIdentifiers.codeRequirement(
-        forIdentifier: "com.vorssaint.utils",
+        forIdentifier: "dev.aleramos.vorssaint-utils-intel",
         identity: .init(appleTeamID: nil, leafCertificateSHA1: "0123456789abcdef0123456789abcdef01234567"),
         isDevelopment: false
     )
     let fallbackReq = FanControlIdentifiers.codeRequirement(
-        forIdentifier: "com.vorssaint.utils",
+        forIdentifier: "dev.aleramos.vorssaint-utils-intel",
         identity: nil,
         isDevelopment: false
     )
     guard FanControlIdentifiers.helperID.hasSuffix(".fan-control"),
-          appleReq == "anchor apple generic and certificate leaf[subject.OU] = \"ABC1234567\" and identifier \"com.vorssaint.utils\"",
-          localReq == "identifier \"com.vorssaint.utils\" and certificate leaf = H\"0123456789abcdef0123456789abcdef01234567\"",
-          fallbackReq == "anchor apple generic and certificate leaf[subject.OU] = \"\(FanControlIdentifiers.teamID)\" and identifier \"com.vorssaint.utils\"",
+          appleReq == "anchor apple generic and certificate leaf[subject.OU] = \"ABC1234567\" and identifier \"dev.aleramos.vorssaint-utils-intel\"",
+          localReq == "identifier \"dev.aleramos.vorssaint-utils-intel\" and certificate leaf = H\"0123456789abcdef0123456789abcdef01234567\"",
+          fallbackReq == "anchor apple generic and certificate leaf[subject.OU] = \"\(FanControlIdentifiers.teamID)\" and identifier \"dev.aleramos.vorssaint-utils-intel\"",
           FanControlPolicy.coolingDuration == 900,
           FanControlPolicy.validCoolingLevel(FanControlPolicy.defaultCoolingLevel),
           FanControlPolicy.validConfiguration(.curve([FanControlConfiguration.defaultCurve])),
@@ -679,15 +855,19 @@ signal(SIGTERM, SIG_IGN)
 signal(SIGINT, SIG_IGN)
 let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 termination.setEventHandler {
-    controller.shutdown { restored in
-        if restored { exit(EXIT_SUCCESS) }
+    controller.restoreBatteryChargeLimitIfOwned { _ in
+        controller.shutdown { restored in
+            if restored { exit(EXIT_SUCCESS) }
+        }
     }
 }
 termination.resume()
 let interruption = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
 interruption.setEventHandler {
-    controller.shutdown { restored in
-        if restored { exit(EXIT_SUCCESS) }
+    controller.restoreBatteryChargeLimitIfOwned { _ in
+        controller.shutdown { restored in
+            if restored { exit(EXIT_SUCCESS) }
+        }
     }
 }
 interruption.resume()

@@ -121,19 +121,27 @@ final class ExtraBrightnessService: ObservableObject {
         if let builtin = NSScreen.screens.first(where: { screen in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
             else { return false }
-            return CGDisplayIsBuiltin(number.uint32Value) != 0
-                && ExtraBrightnessSupport.isSupportedPanel(
-                    model: modelIdentifier,
-                    localizedName: screen.localizedName,
-                    potentialEDR: Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue))
-        }) {
-            return builtin
-        }
-        return NSScreen.screens.first { screen in
-            ExtraBrightnessSupport.isSupportedPanel(
+            let isBuiltIn = CGDisplayIsBuiltin(number.uint32Value) != 0
+            return isBuiltIn && ExtraBrightnessSupport.isSupportedPanel(
                 model: modelIdentifier,
                 localizedName: screen.localizedName,
                 potentialEDR: Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue))
+        }) {
+            return builtin
+        }
+        let externalEnabled = UserDefaults.standard.bool(forKey: DefaultsKey.extraBrightnessExternalEnabled)
+        guard externalEnabled else { return nil }
+        return NSScreen.screens.first { screen in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            else { return false }
+            let isBuiltIn = CGDisplayIsBuiltin(number.uint32Value) != 0
+            return ExtraBrightnessSupport.isScreenSupported(
+                isBuiltIn: isBuiltIn,
+                model: modelIdentifier,
+                localizedName: screen.localizedName,
+                potentialEDR: Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue),
+                externalEnabled: externalEnabled
+            )
         }
     }
 

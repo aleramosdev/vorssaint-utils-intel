@@ -9,9 +9,9 @@
 # Also clears the pre-rename "Vorssaint Utils.app" if it is still around.
 set -uo pipefail
 
-BUNDLE="com.vorssaint.utils"
-APP="/Applications/Vorssaint.app"
-LEGACY_APP="/Applications/Vorssaint Utils.app"
+BUNDLE="dev.aleramos.vorssaint-utils-intel"
+APP="/Applications/Vorssaint Utils Intel.app"
+LEGACY_APP="/Applications/Boreal.app"
 
 # A readable domain with a missing key is different from a failed read. Export
 # the whole domain first, including an empty dictionary when it does not exist.
@@ -156,8 +156,8 @@ finder_extension_ready_for_removal() {
 }
 
 echo "▸ Quitting…"
-pkill -x Vorssaint 2>/dev/null || true
-pkill -x VorssaintUtils 2>/dev/null || true
+pkill -f "/Contents/MacOS/VorssaintUtilsIntel$" 2>/dev/null || true
+pkill -x Boreal 2>/dev/null || true
 sleep 0.5
 
 # Detach from the system from inside whichever bundle still exists: unregisters
@@ -168,7 +168,7 @@ sleep 0.5
 # check after the loop settles what its absence or failure left behind.
 detached=1
 ran_app=0
-for candidate in "$APP/Contents/MacOS/Vorssaint" "$LEGACY_APP/Contents/MacOS/VorssaintUtils"; do
+for candidate in "$APP/Contents/MacOS/VorssaintUtilsIntel" "$LEGACY_APP/Contents/MacOS/Boreal"; do
     if [[ -x "$candidate" ]]; then
         echo "▸ Detaching the fan helper and login item, restoring sleep and Space rearranging…"
         ran_app=1
@@ -233,6 +233,10 @@ if ! finder_extension_ready_for_removal "$finder_extension_id"; then
     exit 1
 fi
 defaults delete "$BUNDLE.finder-new-file-menu" >/dev/null 2>&1 || true
+pluginkit -e ignore -i "$BUNDLE.widgets" >/dev/null 2>&1 || true
+defaults delete "$BUNDLE.widget-data" >/dev/null 2>&1 || true
+defaults delete "$BUNDLE.widgets" >/dev/null 2>&1 || true
+rm -rf "$HOME/Library/Containers/$BUNDLE.widgets"
 
 echo "▸ Removing app, preferences, saved state and stored data (clipboard history, shelf files, share links)…"
 rm -rf "$APP" "$LEGACY_APP"

@@ -24,6 +24,8 @@ enum DefaultsKey {
     static let updateShowcaseMediaOverride = "updateShowcaseMediaOverride"
     static let defaultDuration = "defaultDurationMinutes" // 0 = indefinite
     static let batteryLimit = "batteryLimitPercent"       // 0 = never
+    static let batteryChargeLimitEnabled = "batteryChargeLimitEnabled"
+    static let batteryChargeLimitPercent = "batteryChargeLimitTargetPercent" // Int 50...100
     static let keepAwakeAutoStart = "keepAwakeAutoStart"  // start Keep Awake when the app launches
     static let keepAwakeRightClickToggle = "keepAwakeRightClickToggle"
     static let keepAwakeAllowDisplaySleep = "keepAwakeAllowDisplaySleep"
@@ -230,6 +232,16 @@ enum DefaultsKey {
     static let shelfAutomaticExclusions = "shelfAutomaticExclusions" // [bundle id] blocks automatic opening only
     static let extraBrightnessEnabled = "extraBrightnessEnabled"
     static let extraBrightnessLevel = "extraBrightnessLevel"   // Int percent 0-100
+    static let extraBrightnessExternalEnabled = "extraBrightnessExternalEnabled" // extend HDR/EDR headroom to external HDR panels
+    static let displayStudioProfiles = "displayStudioProfiles" // Data: [DisplayStudioSupport.DisplayProfile] JSON
+    static let displayStudioInputAliases = "displayStudioInputAliases" // Data: [String: String] JSON (fingerprint#code -> alias)
+    static let displayStudioVirtualSpecs = "displayStudioVirtualSpecs" // Data: [VirtualDisplaySpec] JSON
+    static let displayStudioImageAdjustments = "displayStudioImageAdjustments" // Data: [String: DisplayImageAdjustment] JSON
+    static let displayStudioAutoProfileEnabled = "displayStudioAutoProfileEnabled"
+    static let displayStudioNightScheduleEnabled = "displayStudioNightScheduleEnabled"
+    static let displayStudioNightKelvin = "displayStudioNightKelvin" // Double 2700...6500
+    static let displayStudioNightStartHour = "displayStudioNightStartHour" // Int 0...23
+    static let displayStudioNightEndHour = "displayStudioNightEndHour" // Int 0...23
     static let brightnessControlEnabled = "brightnessControlEnabled" // sliders for every display
     static let brightnessKeysEnabled = "brightnessKeysEnabled" // brightness keys act on the display under the pointer
     static let brightnessOSDEnabled = "brightnessOSDEnabled" // brightness adjustment overlay
@@ -341,6 +353,26 @@ enum DefaultsKey {
     static let keyboardDebounceEnabled = "keyboardDebounceEnabled"
     static let keyboardDebounceWindowMs = "keyboardDebounceWindowMs"
     static let keyboardDebounceKeyWindows = "keyboardDebounceKeyWindows" // comma-separated keyCode:ms
+    // Tactile Audio: real-time mechanical keyboard & mouse sound engine
+    static let tactileAudioEnabled = "tactileAudioEnabled"
+    static let tactileAudioProfileID = "tactileAudioProfileID"
+    static let tactileAudioKeyboardVolume = "tactileAudioKeyboardVolume" // Double 0...1
+    static let tactileAudioMouseEnabled = "tactileAudioMouseEnabled"
+    static let tactileAudioMouseVolume = "tactileAudioMouseVolume" // Double 0...1
+    static let tactileAudioSpecialKeysGain = "tactileAudioSpecialKeysGain" // Double 0.5...1.5
+    static let tactileAudioUpstrokeEnabled = "tactileAudioUpstrokeEnabled"
+    static let tactileAudioUpstrokeGain = "tactileAudioUpstrokeGain" // Double 0...1
+    static let tactileAudioSpatialWidth = "tactileAudioSpatialWidth" // Double 0...1
+    static let tactileAudioPitchVariation = "tactileAudioPitchVariation" // Double 0...0.08
+    static let tactileAudioAutoMuteMic = "tactileAudioAutoMuteMic"
+    static let tactileAudioAutoMuteMusic = "tactileAudioAutoMuteMusic" // off | duck50 | mute
+    static let tactileAudioPauseInPasswords = "tactileAudioPauseInPasswords"
+    static let tactileAudioMutedApps = "tactileAudioMutedApps" // [String] bundle IDs
+    static let tactileAudioHUDEnabled = "tactileAudioHUDEnabled"
+    static let tactileAudioHUDShortcutsOnly = "tactileAudioHUDShortcutsOnly"
+    static let tactileAudioHUDPosition = "tactileAudioHUDPosition"
+    static let tactileAudioCommunityCatalogEnabled = "tactileAudioCommunityCatalogEnabled"
+    static let tactileAudioCommunityCatalogURL = "tactileAudioCommunityCatalogURL"
     static let panelUtilityCleaning = "panelUtilityCleaning"
     static let cleaningModeKeepScreenVisible = "cleaningModeKeepScreenVisible"
     static let panelUtilityURLCleaner = "panelUtilityURLCleaner"
@@ -446,6 +478,10 @@ enum DefaultsKey {
     static let menuBarUsageBarHighThreshold = "menuBarUsageBarHighThreshold" // percent
     static let menuBarHideIconWithMetrics = "menuBarHideIconWithMetrics" // glyph hides while metrics render in the main item
     static let menuBarIconSymbol = "menuBarIconSymbol" // system symbol name drawn instead of the glyph; empty keeps the glyph
+    static let menuBarOrganizerEnabled = "menuBarOrganizerEnabled"
+    static let menuBarOrganizerAutoCollapseSeconds = "menuBarOrganizerAutoCollapseSeconds" // auto-collapse delay in seconds; 0 disables auto-collapse
+    static let workspaceProfiles = "workspaceProfiles"
+    static let workspaceActiveProfileID = "workspaceActiveProfileID"
     static let menuBarMetricOrder = "menuBarMetricOrder" // comma-separated MenuBarMetric raw values
     static let menuBarCombineTemperatures = "menuBarCombineTemperatures" // usage/charge + temperature in one block when possible
     static let menuBarSeparateMetrics = "menuBarSeparateMetrics" // one status item per active metric
@@ -961,8 +997,13 @@ enum DefaultsKey {
     static let notchAgentsOpenCode = "notchAgentsOpenCode"
     static let notchAgentsCopilot = "notchAgentsCopilot"
     static let notchAgentsCursor = "notchAgentsCursor"
+    static let notchAgentsAntigravity = "notchAgentsAntigravity"
+    static let notchAgentsGeminiCLI = "notchAgentsGeminiCLI"
+    static let notchAgentsCline = "notchAgentsCline"
     static let notchAgentsCardOrder = "notchAgentsCardOrder"
     static let notchAgentsHiddenCards = "notchAgentsHiddenCards"
+    static let widgetPreferences = "widgetPreferences"
+    static let widgetDeviceConfig = "widgetDeviceConfig"
     static let notchAgentsPeriod = "notchAgentsPeriod"
     static let notchAgentsLimitDisplay = "notchAgentsLimitDisplay"
     static let notchAgentsLimitFocus = "notchAgentsLimitFocus"
@@ -1295,6 +1336,8 @@ enum Defaults {
         DefaultsKey.dimScreenOnLidClose: false,
         DefaultsKey.defaultDuration: 0,
         DefaultsKey.batteryLimit: 10,
+        DefaultsKey.batteryChargeLimitEnabled: false,
+        DefaultsKey.batteryChargeLimitPercent: 80,
         DefaultsKey.keepAwakeAutoStart: false,
         DefaultsKey.keepAwakeRightClickToggle: false,
         DefaultsKey.keepAwakeAllowDisplaySleep: false,
@@ -1461,6 +1504,16 @@ enum Defaults {
         DefaultsKey.shelfAutomaticExclusions: [String](),
         DefaultsKey.extraBrightnessEnabled: false,
         DefaultsKey.extraBrightnessLevel: 100,
+        DefaultsKey.extraBrightnessExternalEnabled: true,
+        DefaultsKey.displayStudioProfiles: Data(),
+        DefaultsKey.displayStudioInputAliases: Data(),
+        DefaultsKey.displayStudioVirtualSpecs: Data(),
+        DefaultsKey.displayStudioImageAdjustments: Data(),
+        DefaultsKey.displayStudioAutoProfileEnabled: true,
+        DefaultsKey.displayStudioNightScheduleEnabled: false,
+        DefaultsKey.displayStudioNightKelvin: 3800.0,
+        DefaultsKey.displayStudioNightStartHour: 21,
+        DefaultsKey.displayStudioNightEndHour: 7,
         DefaultsKey.brightnessControlEnabled: false,
         DefaultsKey.brightnessDisplayNames: [String: String](),
         DefaultsKey.brightnessKeysEnabled: false,
@@ -1589,8 +1642,13 @@ enum Defaults {
         DefaultsKey.notchAgentsOpenCode: true,
         DefaultsKey.notchAgentsCopilot: true,
         DefaultsKey.notchAgentsCursor: true,
+        DefaultsKey.notchAgentsAntigravity: true,
+        DefaultsKey.notchAgentsGeminiCLI: true,
+        DefaultsKey.notchAgentsCline: true,
         DefaultsKey.notchAgentsCardOrder: "",
         DefaultsKey.notchAgentsHiddenCards: "",
+        DefaultsKey.widgetPreferences: Data(),
+        DefaultsKey.widgetDeviceConfig: Data(),
         DefaultsKey.notchAgentsPeriod: AgentPeriod.today.rawValue,
         DefaultsKey.notchAgentsLimitDisplay: NotchAgentLimitDisplay.remaining.rawValue,
         DefaultsKey.notchAgentsLimitFocus: NotchAgentLimitFocus.mostUsed.rawValue,
@@ -1684,6 +1742,25 @@ enum Defaults {
         DefaultsKey.keyboardDebounceEnabled: false,
         DefaultsKey.keyboardDebounceWindowMs: defaultKeyboardDebounceWindowMs,
         DefaultsKey.keyboardDebounceKeyWindows: "",
+        DefaultsKey.tactileAudioEnabled: false,
+        DefaultsKey.tactileAudioProfileID: "holy-panda",
+        DefaultsKey.tactileAudioKeyboardVolume: 0.72,
+        DefaultsKey.tactileAudioMouseEnabled: false,
+        DefaultsKey.tactileAudioMouseVolume: 0.55,
+        DefaultsKey.tactileAudioSpecialKeysGain: 1.05,
+        DefaultsKey.tactileAudioUpstrokeEnabled: true,
+        DefaultsKey.tactileAudioUpstrokeGain: 0.65,
+        DefaultsKey.tactileAudioSpatialWidth: 0.75,
+        DefaultsKey.tactileAudioPitchVariation: 0.035,
+        DefaultsKey.tactileAudioAutoMuteMic: true,
+        DefaultsKey.tactileAudioAutoMuteMusic: "duck50",
+        DefaultsKey.tactileAudioPauseInPasswords: true,
+        DefaultsKey.tactileAudioMutedApps: [String](),
+        DefaultsKey.tactileAudioHUDEnabled: false,
+        DefaultsKey.tactileAudioHUDShortcutsOnly: true,
+        DefaultsKey.tactileAudioHUDPosition: "bottomCenter",
+        DefaultsKey.tactileAudioCommunityCatalogEnabled: false,
+        DefaultsKey.tactileAudioCommunityCatalogURL: TactileAudioSupport.defaultCommunityCatalogURL,
         DefaultsKey.panelUtilityCleaning: true,
         DefaultsKey.cleaningModeKeepScreenVisible: false,
         DefaultsKey.panelUtilityURLCleaner: true,
@@ -1779,6 +1856,9 @@ enum Defaults {
         DefaultsKey.menuBarUsageBarHighThreshold: 90,
         DefaultsKey.menuBarHideIconWithMetrics: false,
         DefaultsKey.menuBarIconSymbol: "",
+        DefaultsKey.menuBarOrganizerEnabled: false,
+        DefaultsKey.menuBarOrganizerAutoCollapseSeconds: 10,
+        DefaultsKey.workspaceActiveProfileID: "",
         DefaultsKey.windowLayoutHiddenActions: "",
         DefaultsKey.windowLayoutWindowGap: 0,
         DefaultsKey.windowLayoutScreenGap: 0,
@@ -2001,7 +2081,7 @@ enum Defaults {
         DefaultsKey.recorderGIFSize: RecorderSupport.GIFSize.medium.rawValue,
         DefaultsKey.recorderGIFFrameRate: 12,
         DefaultsKey.recorderEditorPresets: Data(),
-        DefaultsKey.recorderSharingEnabled: true,
+        DefaultsKey.recorderSharingEnabled: false,
         DefaultsKey.panelUtilityScreenRecorder: true,
         DefaultsKey.panelUtilityPortManager: true,
         DefaultsKey.screenshotShowCaptureMenuOnShortcut: true,
@@ -2072,7 +2152,7 @@ enum Defaults {
         DefaultsKey.screenshotUploadDuration: ScreenshotShareDuration.oneHour.rawValue,
         DefaultsKey.screenshotPreviewEnabled: true,
         DefaultsKey.screenshotPreviewDuration: ScreenshotSupport.defaultConfirmationPreviewDuration,
-        DefaultsKey.screenshotSharingEnabled: true,
+        DefaultsKey.screenshotSharingEnabled: false,
         DefaultsKey.panelUtilityScreenshot: true,
         DefaultsKey.windowLayoutShortcutsEnabled: false,
         DefaultsKey.windowDirectionalEnabled: false,

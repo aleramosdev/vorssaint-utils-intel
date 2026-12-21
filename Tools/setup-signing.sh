@@ -21,9 +21,9 @@
 # Run this only to get the same permission-preserving behavior for local builds.
 set -euo pipefail
 
-IDENTITY="Vorssaint Utils Signing"
-KC="$HOME/Library/Keychains/vorssaint-signing.keychain-db"
-KCPASS="vorssaint-signing"
+IDENTITY="Vorssaint Utils Intel Signing"
+KC="$HOME/Library/Keychains/vorssaint-utils-intel-signing.keychain-db"
+KCPASS="vorssaint-utils-intel-signing"
 
 # A find-identity listing also names certificates codesign then rejects, and -v
 # excludes every self-signed one; ask codesign itself with a throwaway copy.
@@ -48,7 +48,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 openssl req -x509 -newkey rsa:2048 -keyout "$WORK/key.pem" -out "$WORK/cert.pem" -days 3650 -nodes \
-    -subj "/CN=$IDENTITY/O=Vorssaint" \
+    -subj "/CN=$IDENTITY/O=Vorssaint Utils Intel" \
     -addext "keyUsage=critical,digitalSignature" \
     -addext "extendedKeyUsage=critical,codeSigning" \
     -addext "basicConstraints=critical,CA:false" 2>/dev/null
@@ -69,8 +69,14 @@ security set-keychain-settings "$KC"            # no auto-lock
 security unlock-keychain -p "$KCPASS" "$KC"
 security import "$WORK/id.p12" -k "$KC" -P "$KCPASS" -T /usr/bin/codesign
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCPASS" "$KC" >/dev/null 2>&1
-EXISTING=$(security list-keychains -d user | sed 's/"//g' | xargs)
-security list-keychains -d user -s "$KC" ${=EXISTING}
+EXISTING_KEYCHAINS=()
+while IFS= read -r line; do
+    kc="${line#"${line%%[![:space:]]*}"}"
+    kc="${kc%\"}"
+    kc="${kc#\"}"
+    [[ -n "$kc" && "$kc" != "$KC" ]] && EXISTING_KEYCHAINS+=("$kc")
+done < <(security list-keychains -d user)
+security list-keychains -d user -s "$KC" "${EXISTING_KEYCHAINS[@]}"
 
 # Import succeeding is not evidence codesign can sign with it: read it back the
 # same way build.sh looks it up, so a broken search list fails here and not as

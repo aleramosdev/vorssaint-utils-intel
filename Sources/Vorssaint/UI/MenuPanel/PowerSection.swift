@@ -281,20 +281,50 @@ struct PowerSection: View {
                 }
             }
             ForEach(PeripheralBatterySupport.sorted(monitor.snapshot.peripheralBatteries).prefix(5)) { device in
-                HStack(spacing: 8) {
-                    Image(systemName: peripheralIcon(for: device.kind))
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 10)
-                    Text(device.name)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 8)
-                    Text("\(device.percent)%")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Image(systemName: NotchAccessorySupport.symbol(for: device.kind, name: device.name))
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 10)
+                        Text(device.name)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if device.isCharging {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(PanelMetricColor.green(for: colorScheme))
+                        }
+                        Spacer(minLength: 8)
+                        Text("\(device.percent)%")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .monospacedDigit()
+                    }
+                    if !device.components.isEmpty {
+                        HStack(spacing: 4) {
+                            ForEach(Array(device.components.enumerated()), id: \.offset) { index, component in
+                                if index > 0 {
+                                    Text("·")
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                HStack(spacing: 2) {
+                                    Text("\(component.label) \(component.percent)%")
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(.tertiary)
+                                        .monospacedDigit()
+                                    if component.isCharging {
+                                        Image(systemName: "bolt.fill")
+                                            .font(.system(size: 7.5, weight: .semibold))
+                                            .foregroundStyle(PanelMetricColor.green(for: colorScheme))
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.leading, 18)
+                    }
                 }
             }
             let extra = max(0, monitor.snapshot.peripheralBatteries.count - 5)
@@ -303,16 +333,6 @@ struct PowerSection: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }
-        }
-    }
-
-    private func peripheralIcon(for kind: PeripheralBatteryKind) -> String {
-        switch kind {
-        case .keyboard: return "keyboard"
-        case .mouse: return "computermouse"
-        case .trackpad: return "rectangle.and.hand.point.up.left"
-        case .audio: return "headphones"
-        case .device: return "battery.100"
         }
     }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import Foundation
 
 enum FeedbackKind: String, Codable, CaseIterable {
@@ -8,7 +9,7 @@ enum FeedbackKind: String, Codable, CaseIterable {
     case feature
 }
 
-struct FeedbackDiagnostics: Codable {
+struct FeedbackDiagnostics: Codable, Equatable {
     let appVersion: String
     let appBuild: String
     let macOS: String
@@ -41,12 +42,6 @@ struct FeedbackDiagnostics: Codable {
     }()
 }
 
-private struct FeedbackSubmission: Codable {
-    let kind: FeedbackKind
-    let message: String
-    let diagnostics: FeedbackDiagnostics?
-}
-
 enum FeedbackError: Error {
     case unavailable
     case rateLimited
@@ -54,70 +49,84 @@ enum FeedbackError: Error {
     case invalidResponse
 }
 
+/// Local-first feedback builder for Vorssaint Utils Intel.
+/// Never sends background POST requests to any third-party or upstream server;
+/// instead prepares a transparent pre-filled GitHub Issue on Vorssaint Utils Intel's repository
+/// (or copies the report to the clipboard) so the user reviews everything before posting.
 @MainActor
 final class FeedbackService {
     static let shared = FeedbackService()
 
-    private let endpoint = URL(string: "https://screenshots.vorssaint.com/v1/feedback")!
-    private let session: URLSession
-    private let encoder = JSONEncoder()
+    nonisolated static let newIssueBaseURL = URL(
+        string: "https://github.com/aleramosdev/vorssaint-utils-intel/issues/new"
+    )!
 
-    private init() {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.httpCookieAcceptPolicy = .never
-        configuration.httpShouldSetCookies = false
-        configuration.timeoutIntervalForRequest = 20
-        configuration.timeoutIntervalForResource = 30
-        configuration.waitsForConnectivity = false
-        session = URLSession(configuration: configuration)
+    private init() {}
+
+    nonisolated static func formattedReport(kind: FeedbackKind,
+                                          message: String,
+                                          diagnostics: FeedbackDiagnostics?) -> String {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        var sections: [String] = [trimmed]
+        if let diagnostics {
+            var lines: [String] = [
+                "---",
+                "### Environment",
+                "- **App:** \(AppInfo.name) \(diagnostics.appVersion) (\(diagnostics.appBuild))",
+                "- **macOS:** \(diagnostics.macOS)",
+            ]
+            if let model = diagnostics.macModel, !model.isEmpty {
+                lines.append("- **Mac:** \(model)")
+            }
+            lines.append("- **Language:** \(diagnostics.language)")
+            lines.append("- **Channel:** \(diagnostics.updateChannel)")
+            sections.append(lines.joined(separator: "\n"))
+        }
+        return sections.joined(separator: "\n\n")
+    }
+
+    nonisolated static func issueURL(kind: FeedbackKind,
+                                     message: String,
+                                     diagnostics: FeedbackDiagnostics?) -> URL? {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.utf16.count >= 10, trimmed.utf16.count <= 2_000 else {
+            return nil
+        }
+        let firstLine = trimmed
+            .components(separatedBy: .newlines)
+            .first?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let prefix = kind == .bug ? "[Bug] " : "[Feature] "
+        let shortTitle = String(firstLine.prefix(72))
+        let body = formattedReport(kind: kind, message: trimmed, diagnostics: diagnostics)
+        guard var components = URLComponents(url: newIssueBaseURL, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        components.queryItems = [
+            URLQueryItem(name: "labels", value: kind == .bug ? "bug" : "enhancement"),
+            URLQueryItem(name: "title", value: prefix + shortTitle),
+            URLQueryItem(name: "body", value: body),
+        ]
+        return components.url
+    }
+
+    func copyToClipboard(kind: FeedbackKind,
+                         message: String,
+                         diagnostics: FeedbackDiagnostics?) {
+        let report = Self.formattedReport(kind: kind, message: message, diagnostics: diagnostics)
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(report, forType: .string)
     }
 
     func submit(kind: FeedbackKind,
                 message: String,
                 diagnostics: FeedbackDiagnostics?) async throws {
-        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.utf16.count >= 10, trimmed.utf16.count <= 2_000 else {
+        guard let url = Self.issueURL(kind: kind, message: message, diagnostics: diagnostics) else {
             throw FeedbackError.rejected
         }
-
-        let body = try encoder.encode(FeedbackSubmission(
-            kind: kind,
-            message: trimmed,
-            diagnostics: diagnostics
-        ))
-        guard body.count <= 8 * 1_024 else { throw FeedbackError.rejected }
-
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.httpBody = body
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
-
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
+        guard NSWorkspace.shared.open(url) else {
             throw FeedbackError.unavailable
-        }
-        guard data.count <= 16 * 1_024, let http = response as? HTTPURLResponse else {
-            throw FeedbackError.invalidResponse
-        }
-        switch http.statusCode {
-        case 201:
-            guard let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let id = payload["id"] as? String,
-                  id.range(of: "^[A-Za-z0-9_-]{32}$", options: .regularExpression) != nil
-            else { throw FeedbackError.invalidResponse }
-        case 429:
-            throw FeedbackError.rateLimited
-        case 500...599:
-            throw FeedbackError.unavailable
-        default:
-            throw FeedbackError.rejected
         }
     }
 }

@@ -54,6 +54,10 @@ struct BrightnessSection: View {
                     Divider()
                     ExtraBrightnessPanelToggle()
                 }
+                if AppFeature.displayStudio.isAvailable {
+                    Divider()
+                    DisplayStudioPanelQuickRow()
+                }
                 Divider()
                 optionsDisclosure
             }
@@ -247,6 +251,339 @@ private struct ExtraBrightnessPanelToggle: View {
             .help(service.supported ? l10n.s.extraBrightnessCaption : l10n.s.extraBrightnessUnsupported)
             .onChange(of: enabled) { _, _ in service.syncWithPreferences() }
             .onAppear { service.syncWithPreferences() }
+    }
+}
+
+private struct DisplayStudioPanelQuickRow: View {
+    @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var studio = DisplayStudioService.shared
+    @ObservedObject private var virtualDisplays = VirtualDisplayManager.shared
+    @ObservedObject private var imageEngine = DisplayImageEngine.shared
+    @ObservedObject private var pip = DisplayPiPService.shared
+    @State private var expanded = false
+    @State private var draggingResolutionStopByID: [CGDirectDisplayID: Double] = [:]
+
+    private var strings: DisplayStudioStrings { FeatureStrings.displayStudio(l10n.language) }
+    private var pro: DisplayStudioProStrings { FeatureStrings.displayStudioPro(l10n.language) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Button {
+                    expanded.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
+                        Image(systemName: "display.2")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Text(strings.pageTitle)
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 4)
+
+                if !studio.profiles.isEmpty {
+                    Menu {
+                        ForEach(studio.profiles) { profile in
+                            Button(profile.name) {
+                                studio.applyProfile(profile)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "rectangle.3.group")
+                            .font(.system(size: 10.5))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help(strings.profilesSection)
+                }
+
+                Button {
+                    SettingsRouter.shared.request(FeatureSettingsDestination(.displayStudio))
+                    appDelegate()?.openSettingsWindow()
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 10.5))
+                }
+                .buttonStyle(.plain)
+                .help(strings.pageTitle)
+            }
+
+            if let pending = studio.pendingModeConfirmation {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                        Text(String(
+                            format: strings.confirmModeBannerFormat,
+                            pending.appliedMode.resolutionLabel,
+                            pending.displayName,
+                            pending.secondsRemaining
+                        ))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 6) {
+                        Button(strings.revertResolutionButton) {
+                            studio.revertPendingMode()
+                        }
+                        .controlSize(.mini)
+                        Spacer(minLength: 4)
+                        Button(strings.keepResolutionButton) {
+                            studio.confirmPendingMode()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.mini)
+                    }
+                }
+                .padding(7)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+            }
+
+            if expanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(studio.displays) { display in
+                        menuDisplayQuickCard(display)
+                    }
+
+                    if !studio.disconnectedDisplays.isEmpty {
+                        ForEach(studio.disconnectedDisplays) { record in
+                            HStack(spacing: 6) {
+                                Image(systemName: "display.trianglebadge.exclamationmark")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.orange)
+                                Text(record.name)
+                                    .font(.system(size: 10))
+                                    .lineLimit(1)
+                                Spacer()
+                                Button(pro.reconnectDisplayButton) {
+                                    studio.reconnectDisplay(record.id)
+                                }
+                                .controlSize(.mini)
+                            }
+                        }
+                    }
+
+                    if !virtualDisplays.savedSpecs.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(strings.tabVirtual)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            ForEach(virtualDisplays.savedSpecs) { spec in
+                                let connected = virtualDisplays.isConnected(specID: spec.id)
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(connected ? Color.purple : Color.secondary.opacity(0.4))
+                                        .frame(width: 6, height: 6)
+                                    Text(spec.name)
+                                        .font(.system(size: 10))
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Button(connected ? pro.disconnectButton : pro.connectButton) {
+                                        if connected {
+                                            virtualDisplays.disconnect(id: spec.id, removeSavedSpec: false)
+                                        } else {
+                                            virtualDisplays.connectSavedSpec(spec)
+                                        }
+                                    }
+                                    .controlSize(.mini)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .onAppear {
+            studio.start()
+            if studio.displays.isEmpty { studio.refresh(probeDDC: false) }
+        }
+    }
+
+    private func menuDisplayQuickCard(_ display: DisplayStudioService.ManagedDisplay) -> some View {
+        let stops = display.info.sliderStops
+        let instantActive = virtualDisplays.activeVirtualMirroring(physicalDisplayID: display.id) != nil
+        let blackoutOn = imageEngine.adjustment(for: display.info.fingerprint).filterMode == .blackout
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: display.info.isBuiltIn ? "laptopcomputer" : (display.info.isVirtual ? "rectangle.dashed" : "display"))
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(display.info.isVirtual ? .purple : .secondary)
+                Text(display.info.name)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if let cur = display.info.currentMode {
+                    Menu {
+                        ForEach(display.info.allGroupedResolutions) { option in
+                            Button {
+                                studio.applyMode(option.bestMode, to: display.id)
+                            } label: {
+                                Text("\(option.width)×\(option.height)\(option.isHiDPI ? " HiDPI" : " 1x") · \(option.bestMode.refreshLabel)")
+                            }
+                        }
+                    } label: {
+                        Text("\(cur.width)×\(cur.height)\(cur.isHiDPI ? " HiDPI" : "")")
+                            .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
+            }
+
+            if stops.count >= 2 {
+                let currentIdx = DisplayStudioSupport.sliderIndex(for: display.info.currentMode, in: stops)
+                let previewVal = draggingResolutionStopByID[display.id]
+                let previewIdx = min(max(Int((previewVal ?? Double(currentIdx)).rounded()), 0), stops.count - 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "textformat.size.larger")
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(.secondary)
+                        Slider(
+                            value: Binding(
+                                get: { draggingResolutionStopByID[display.id] ?? Double(currentIdx) },
+                                set: { draggingResolutionStopByID[display.id] = $0 }
+                            ),
+                            in: 0...Double(stops.count - 1),
+                            step: 1,
+                            onEditingChanged: { editing in
+                                guard !editing else { return }
+                                let finalVal = draggingResolutionStopByID.removeValue(forKey: display.id) ?? Double(currentIdx)
+                                let idx = min(max(Int(finalVal.rounded()), 0), stops.count - 1)
+                                guard idx != currentIdx else { return }
+                                studio.applyMode(stops[idx].bestMode, to: display.id)
+                            }
+                        )
+                        .controlSize(.mini)
+                        Image(systemName: "textformat.size.smaller")
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    if previewVal != nil {
+                        let stop = stops[previewIdx]
+                        Text("\(stop.width)×\(stop.height)\(stop.isHiDPI ? " HiDPI" : " 1x")")
+                            .font(.system(size: 8.5).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            if display.ddc.isSupported {
+                HStack(spacing: 6) {
+                    Image(systemName: "circle.lefthalf.filled")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                    Slider(
+                        value: Binding(
+                            get: { display.ddc.contrast ?? 0.5 },
+                            set: { studio.setContrast($0, for: display.id) }
+                        ),
+                        in: 0...1
+                    )
+                    .controlSize(.mini)
+                    Text("\(Int(((display.ddc.contrast ?? 0.5) * 100).rounded()))%")
+                        .font(.system(size: 9).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, alignment: .trailing)
+                }
+            }
+
+            HStack(spacing: 6) {
+                if !display.info.isVirtual && virtualDisplays.isSupported {
+                    Button {
+                        virtualDisplays.toggleInstantHiDPI(for: display.info)
+                    } label: {
+                        Image(systemName: instantActive ? "sparkles.rectangle.stack.fill" : "sparkles.rectangle.stack")
+                            .font(.system(size: 10))
+                            .foregroundStyle(instantActive ? Color.purple : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(pro.instantHiDPIButton)
+                }
+
+                Button {
+                    pip.openDisplayPiP(displayID: display.id, displayName: display.info.name, isVirtual: display.info.isVirtual)
+                } label: {
+                    Image(systemName: "pip.enter")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(strings.pipOpenDisplayButton)
+
+                Button {
+                    imageEngine.toggleBlackout(displayID: display.id, fingerprint: display.info.fingerprint)
+                } label: {
+                    Image(systemName: blackoutOn ? "moon.fill" : "moon")
+                        .font(.system(size: 10))
+                        .foregroundStyle(blackoutOn ? Color.orange : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help(strings.filterBlackout)
+
+                Button {
+                    let nextRot: DisplayStudioSupport.Rotation
+                    switch display.info.rotation {
+                    case .deg0: nextRot = .deg90
+                    case .deg90: nextRot = .deg180
+                    case .deg180: nextRot = .deg270
+                    case .deg270: nextRot = .deg0
+                    }
+                    studio.setRotation(nextRot, for: display.id)
+                } label: {
+                    Image(systemName: "rotate.right")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(strings.rotationLabel)
+
+                if display.ddc.isSupported {
+                    Menu {
+                        ForEach(DisplayStudioSupport.InputSource.allCases) { source in
+                            Button(studio.labelForInput(source.rawValue, on: display.info.fingerprint)) {
+                                studio.setInputSource(source.rawValue, for: display.id)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "cable.connector")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help(strings.inputSourceLabel)
+                }
+
+                Spacer(minLength: 2)
+
+                if !display.info.isVirtual && studio.displays.count > 1 && DisplayModeEngine.isSoftDisconnectSupported {
+                    Button {
+                        studio.softDisconnectDisplay(display.id)
+                    } label: {
+                        Image(systemName: "power")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(pro.disconnectDisplayButton)
+                }
+            }
+        }
+        .padding(7)
+        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
     }
 }
 

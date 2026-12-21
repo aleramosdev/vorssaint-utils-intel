@@ -492,11 +492,18 @@ enum MetricsFeatureTests {
                                                                  percent: 100,
                                                                  kind: .audio)),
                "peripheral battery parses connected Bluetooth headset battery")
-        suite.expect(bluetoothDevices.contains(PeripheralBatteryDevice(id: "Bluetooth:E5:04:BE:68:C2:93",
-                                                                 name: "AirPods Pro",
-                                                                 percent: 88,
-                                                                 kind: .audio)),
-               "peripheral battery uses the lowest connected AirPods component")
+        suite.expect(bluetoothDevices.contains(PeripheralBatteryDevice(
+            id: "Bluetooth:E5:04:BE:68:C2:93",
+            name: "AirPods Pro",
+            percent: 88,
+            kind: .audio,
+            isCharging: false,
+            components: [
+                BatteryComponentReading(label: "L", percent: 92),
+                BatteryComponentReading(label: "R", percent: 90),
+                BatteryComponentReading(label: "Case", percent: 88),
+            ]
+        )), "peripheral battery uses the lowest connected AirPods component and preserves L/R/Case readings")
         suite.expect(!bluetoothDevices.contains { $0.name == "Old Mouse" },
                "peripheral battery ignores disconnected Bluetooth devices")
         let bluetoothKinds = PeripheralBatterySupport.bluetoothKindsByName(
@@ -566,6 +573,357 @@ enum MetricsFeatureTests {
             isRunning: false,
             interval: 300
         ), "peripheral Bluetooth refresh runs again only after the interval")
+
+        // Phase 5: Charging flags, Gamepad & UPS classification, Apple Continuity BLE decoder, Widget IPC & reload policy
+        suite.expect(PeripheralBatterySupport.charging(in: ["BatteryStatusFlags": 1])
+                && PeripheralBatterySupport.charging(in: ["BatteryStatusFlags": 2])
+                && PeripheralBatterySupport.charging(in: ["IsCharging": true])
+                && !PeripheralBatterySupport.charging(in: ["BatteryStatusFlags": 4])
+                && !PeripheralBatterySupport.charging(in: ["BatteryStatusFlags": 0]),
+               "peripheral battery decodes HID BatteryStatusFlags charging state")
+        suite.expect(PeripheralBatterySupport.kind(product: "DualSense Wireless Controller",
+                                             primaryUsagePage: 1,
+                                             primaryUsage: 5,
+                                             usagePairs: []) == .gamepad
+                && PeripheralBatterySupport.kind(product: "Xbox Wireless Controller",
+                                             primaryUsagePage: nil,
+                                             primaryUsage: nil,
+                                             usagePairs: []) == .gamepad
+                && PeripheralBatterySupport.kind(product: "Back-UPS ES 700G",
+                                             primaryUsagePage: nil,
+                                             primaryUsage: nil,
+                                             usagePairs: []) == .ups,
+               "peripheral battery classifies gamepads and UPS power supplies")
+        let upsParsed = PeripheralBatterySupport.upsDevices(fromPowerSourcesDescriptions: [
+            ["Type": "InternalBattery", "Name": "InternalBattery-0", "Current Capacity": 80, "Max Capacity": 100],
+            ["Type": "UPS", "Name": "APC Back-UPS 650", "Current Capacity": 94, "Max Capacity": 100,
+             "Is Charging": true, "Hardware Serial Number": "UPS12345"],
+        ])
+        suite.expect(upsParsed.count == 1
+                && upsParsed[0].id == "UPS:UPS12345"
+                && upsParsed[0].percent == 94
+                && upsParsed[0].kind == .ups
+                && upsParsed[0].isCharging,
+               "UPS parser extracts external USB HID UPS units and skips internal Mac batteries")
+        // Apple Continuity 0x07 open-case payload with 0x004C company prefix:
+        // flipped bit clear -> budA = L (80%), budB = R (90%), case = 70%, L & case charging
+        let airpodsPacket = Data([0x4C, 0x00, 0x07, 0x19, 0x01, 0x0E, 0x20, 0x00, 0x98, 0x57, 0x00, 0x00])
+        let decodedAirPods = PeripheralBatterySupport.parseAppleProximityPacket(airpodsPacket)
+        suite.expect(decodedAirPods?.leftPercent == 80
+                && decodedAirPods?.rightPercent == 90
+                && decodedAirPods?.casePercent == 70
+                && decodedAirPods?.leftCharging == true
+                && decodedAirPods?.rightCharging == false
+                && decodedAirPods?.caseCharging == true
+                && decodedAirPods?.lowestPercent == 70,
+               "Apple Continuity proximity packet decodes L/R/Case levels and charging flags")
+        suite.expect(PeripheralBatterySupport.parseAppleProximityPacket(Data([0x4C, 0x00, 0x10, 0x05])) == nil,
+               "Apple Continuity proximity decoder ignores unrelated or truncated packets")
+
+        // Widget snapshot bounded encoding & reload throttling policy
+        let baseDate = Date(timeIntervalSince1970: 1_750_000_000)
+        let snap1 = VorssaintWidgetSnapshot(
+            generatedAt: baseDate,
+            language: "pt-BR",
+            batteries: [
+                BatteryHubDevice(id: "Mac:internal", name: "MacBook Pro", category: .mac,
+                                 symbolName: "laptopcomputer", percent: 80, isCharging: false, lastUpdated: baseDate),
+            ],
+            system: WidgetSystemMetrics(cpuPercent: 20, ramPercent: 50, cpuTempC: 55, diskFreeGB: 120),
+            ai: WidgetAIUsageSummary(todayTokens: 1000, todayCostUSD: 0.05, todayRequests: 2)
+        )
+        let encodedSnap = try? WidgetSnapshotExchange.encodeBounded(snap1)
+        suite.expect(encodedSnap != nil && (encodedSnap?.count ?? 0) <= WidgetSnapshotExchange.maximumPayloadBytes,
+               "widget snapshot encodes compactly within CFPreferences payload budget")
+        var reloadPolicy = WidgetReloadPolicy()
+        let firstReload = reloadPolicy.kindsToReload(for: snap1, now: baseDate)
+        suite.expect(firstReload.count == 4,
+               "widget reload policy reloads all four widget kinds on initial snapshot")
+        let steadyReload = reloadPolicy.kindsToReload(for: snap1, now: baseDate.addingTimeInterval(10))
+        suite.expect(steadyReload.isEmpty,
+               "widget reload policy throttles identical snapshots inside cooldown")
+        var chargingSnap = snap1
+        chargingSnap.batteries[0].isCharging = true
+        let chargingReload = reloadPolicy.kindsToReload(for: chargingSnap, now: baseDate.addingTimeInterval(12))
+        suite.expect(chargingReload == [VorssaintWidgetKind.batteries],
+               "widget reload policy triggers immediate battery widget reload on charging transition")
+        var controlsSnap = chargingSnap
+        controlsSnap.quickControls = WidgetQuickControlsState(
+            keepAwakeActive: true,
+            tactileAudioActive: false,
+            activeDisplayProfileName: "Studio",
+            activeWorkspaceProfileName: "Dev",
+            displayProfilesCount: 1,
+            workspaceProfilesCount: 1
+        )
+        let controlsReload = reloadPolicy.kindsToReload(for: controlsSnap, now: baseDate.addingTimeInterval(14))
+        suite.expect(controlsReload == [VorssaintWidgetKind.controls],
+               "widget reload policy triggers immediate quick controls reload when live toggle state changes")
+        var throttleSnap = controlsSnap
+        throttleSnap.system?.cpuSpeedLimitPercent = 72
+        let throttleReload = reloadPolicy.kindsToReload(for: throttleSnap, now: baseDate.addingTimeInterval(16))
+        suite.expect(throttleReload == [VorssaintWidgetKind.system],
+               "widget reload policy triggers immediate system reload when thermal throttling activates")
+        let periodicReload = reloadPolicy.kindsToReload(for: throttleSnap, now: baseDate.addingTimeInterval(320))
+        suite.expect(periodicReload.count == 4,
+               "widget reload policy refreshes all four widgets once periodic interval elapses")
+
+        // Cooldown retention: a battery drop inside cooldown must not overwrite the baseline,
+        // so once cooldown passes the unchanged drop still triggers a reload.
+        var retentionPolicy = WidgetReloadPolicy()
+        _ = retentionPolicy.kindsToReload(for: snap1, now: baseDate)
+        var droppedBatterySnap = snap1
+        droppedBatterySnap.batteries[0] = BatteryHubDevice(
+            id: "Mac:internal", name: "MacBook Pro", category: .mac,
+            symbolName: "laptopcomputer", percent: 79, isCharging: false, lastUpdated: baseDate.addingTimeInterval(10)
+        )
+        suite.expect(retentionPolicy.kindsToReload(for: droppedBatterySnap, now: baseDate.addingTimeInterval(10)).isEmpty,
+               "widget reload policy suppresses a 1% battery drop inside cooldown")
+        suite.expect(retentionPolicy.kindsToReload(for: droppedBatterySnap, now: baseDate.addingTimeInterval(50)) == [VorssaintWidgetKind.batteries],
+               "widget reload policy retains its last-reloaded battery baseline and reloads after cooldown")
+
+        // Gradual drift: small CPU increments that stay under 20% per tick must accumulate
+        // against the last-reloaded baseline and trigger once total drift reaches 20%.
+        var driftPolicy = WidgetReloadPolicy()
+        _ = driftPolicy.kindsToReload(for: snap1, now: baseDate)
+        var driftSnap = snap1
+        driftSnap.system?.cpuPercent = 28
+        suite.expect(driftPolicy.kindsToReload(for: driftSnap, now: baseDate.addingTimeInterval(70)).isEmpty,
+               "widget reload policy suppresses sub-threshold CPU drift (+8%)")
+        driftSnap.system?.cpuPercent = 36
+        suite.expect(driftPolicy.kindsToReload(for: driftSnap, now: baseDate.addingTimeInterval(140)).isEmpty,
+               "widget reload policy suppresses sub-threshold CPU drift (+16%)")
+        driftSnap.system?.cpuPercent = 42
+        suite.expect(driftPolicy.kindsToReload(for: driftSnap, now: baseDate.addingTimeInterval(210)) == [VorssaintWidgetKind.system],
+               "widget reload policy triggers system reload once cumulative CPU drift reaches 20%")
+
+        // Immediate reload on battery isConnected state transition.
+        var connPolicy = WidgetReloadPolicy()
+        _ = connPolicy.kindsToReload(for: snap1, now: baseDate)
+        var disconnectedSnap = snap1
+        disconnectedSnap.batteries[0].isConnected = false
+        suite.expect(connPolicy.kindsToReload(for: disconnectedSnap, now: baseDate.addingTimeInterval(5)) == [VorssaintWidgetKind.batteries],
+               "widget reload policy triggers immediate battery reload when a device disconnects")
+
+        // AI token, cost, week, and month deltas trigger reload after AI cooldown.
+        var aiPolicy = WidgetReloadPolicy()
+        _ = aiPolicy.kindsToReload(for: snap1, now: baseDate)
+        var aiTokenSnap = snap1
+        aiTokenSnap.ai?.todayTokens = 1500
+        suite.expect(aiPolicy.kindsToReload(for: aiTokenSnap, now: baseDate.addingTimeInterval(10)).isEmpty,
+               "widget reload policy throttles AI token changes inside cooldown")
+        suite.expect(aiPolicy.kindsToReload(for: aiTokenSnap, now: baseDate.addingTimeInterval(50)) == [VorssaintWidgetKind.ai],
+               "widget reload policy reloads AI widget on todayTokens delta after cooldown")
+        var aiWeekSnap = aiTokenSnap
+        aiWeekSnap.ai?.weekTokens = 9000
+        suite.expect(aiPolicy.kindsToReload(for: aiWeekSnap, now: baseDate.addingTimeInterval(100)) == [VorssaintWidgetKind.ai],
+               "widget reload policy reloads AI widget on weekTokens delta after cooldown")
+        var aiMonthCostSnap = aiWeekSnap
+        aiMonthCostSnap.ai?.monthCostUSD = 4.25
+        suite.expect(aiPolicy.kindsToReload(for: aiMonthCostSnap, now: baseDate.addingTimeInterval(150)) == [VorssaintWidgetKind.ai],
+               "widget reload policy reloads AI widget on monthCostUSD delta after cooldown")
+
+        // Independent controls periodic cadence: reloading batteries mid-window does not
+        // postpone controls, and recording a controls reload resets controls' own clock.
+        var controlsCadencePolicy = WidgetReloadPolicy()
+        _ = controlsCadencePolicy.kindsToReload(for: snap1, now: baseDate)
+        var midChargingSnap = snap1
+        midChargingSnap.batteries[0].isCharging = true
+        suite.expect(controlsCadencePolicy.kindsToReload(for: midChargingSnap, now: baseDate.addingTimeInterval(200)) == [VorssaintWidgetKind.batteries],
+               "battery charging reload updates only battery baseline")
+        let at305 = controlsCadencePolicy.kindsToReload(for: midChargingSnap, now: baseDate.addingTimeInterval(305))
+        suite.expect(at305.contains(VorssaintWidgetKind.controls)
+                && at305.contains(VorssaintWidgetKind.system)
+                && at305.contains(VorssaintWidgetKind.ai)
+                && !at305.contains(VorssaintWidgetKind.batteries),
+               "controls reloads on its own periodic interval independently of battery reloads")
+        controlsCadencePolicy.recordControlsReload(midChargingSnap.quickControls, now: baseDate.addingTimeInterval(550))
+        let at610 = controlsCadencePolicy.kindsToReload(for: midChargingSnap, now: baseDate.addingTimeInterval(610))
+        suite.expect(!at610.contains(VorssaintWidgetKind.controls),
+               "recording a fast controls reload advances controls periodic cadence")
+
+        // Oversized payload trimming in encodeBounded covers batteries, topProviders,
+        // weekTopProviders and monthTopProviders.
+        let longName = String(repeating: "DeviceProviderName", count: 8)
+        let manyProviders = (0..<120).map { i in
+            WidgetAIProviderEntry(id: "prov-\(i)", name: "\(longName)-\(i)", todayTokens: 10_000 - i, todayCostUSD: 1.25)
+        }
+        let manyBatteries = (0..<30).map { i in
+            BatteryHubDevice(id: "bt-\(i)", name: "\(longName)-Bat-\(i)", category: .audio,
+                             symbolName: "headphones", percent: 50, lastUpdated: baseDate)
+        }
+        let oversizedSnap = VorssaintWidgetSnapshot(
+            generatedAt: baseDate,
+            language: "en-US",
+            batteries: manyBatteries,
+            system: WidgetSystemMetrics(cpuPercent: 15, ramPercent: 40),
+            ai: WidgetAIUsageSummary(
+                todayTokens: 500_000,
+                todayCostUSD: 12.0,
+                todayRequests: 50,
+                topProviders: manyProviders,
+                weekTokens: 2_000_000,
+                weekCostUSD: 40.0,
+                weekRequests: 200,
+                weekTopProviders: manyProviders,
+                monthTokens: 8_000_000,
+                monthCostUSD: 120.0,
+                monthRequests: 800,
+                monthTopProviders: manyProviders
+            )
+        )
+        let boundedData = try? WidgetSnapshotExchange.encodeBounded(oversizedSnap)
+        let boundedDecoded = boundedData.flatMap { try? JSONDecoder().decode(VorssaintWidgetSnapshot.self, from: $0) }
+        suite.expect(boundedData != nil && (boundedData?.count ?? Int.max) <= WidgetSnapshotExchange.maximumPayloadBytes,
+               "encodeBounded shrinks oversized widget payloads below the 48 KB CFPreferences budget")
+        suite.expect(boundedDecoded?.batteries.count == 12
+                && boundedDecoded?.ai?.topProviders.count == 4
+                && boundedDecoded?.ai?.weekTopProviders?.count == 4
+                && boundedDecoded?.ai?.monthTopProviders?.count == 4,
+               "encodeBounded trims batteries to 12 and today/week/month topProviders to 4")
+
+        // Resilient backward-compatible Codable decoding for widget models.
+        let emptyJSON = Data("{}".utf8)
+        let decodedPrefs = try? JSONDecoder().decode(WidgetPreferencesSnapshot.self, from: emptyJSON)
+        suite.expect(decodedPrefs == WidgetPreferencesSnapshot(),
+               "WidgetPreferencesSnapshot decodes missing fields with safe defaults")
+        let decodedConfig = try? JSONDecoder().decode(WidgetDeviceConfig.self, from: emptyJSON)
+        suite.expect(decodedConfig == WidgetDeviceConfig(),
+               "WidgetDeviceConfig decodes missing fields with safe defaults")
+        let partialBattery = try? JSONDecoder().decode(
+            BatteryHubDevice.self,
+            from: Data(#"{"id":"bt-1","name":"Mouse"}"#.utf8)
+        )
+        suite.expect(partialBattery?.id == "bt-1"
+                && partialBattery?.name == "Mouse"
+                && partialBattery?.percent == BatteryHubDevice.unknownPercent
+                && partialBattery?.hasKnownPercent == false
+                && partialBattery?.displayPercentText == "--",
+               "BatteryHubDevice decodes partial JSON without fabricating a battery percentage")
+        let partialSnap = try? JSONDecoder().decode(
+            VorssaintWidgetSnapshot.self,
+            from: Data(#"{"generatedAt":0}"#.utf8)
+        )
+        suite.expect(partialSnap?.schema == VorssaintWidgetSnapshot.currentSchema
+                && partialSnap?.language == "en-US"
+                && partialSnap?.batteries.isEmpty == true
+                && partialSnap?.system == nil
+                && partialSnap?.ai == nil,
+               "VorssaintWidgetSnapshot decodes partial JSON with backward-compatible defaults")
+
+        suite.expect(WidgetActionCommand(rawValue: "toggleKeepAwake") == .toggleKeepAwake
+                && WidgetActionCommand(rawValue: "toggleTactileAudio") == .toggleTactileAudio
+                && WidgetActionCommand(rawValue: "cycleDisplayProfile") == .cycleDisplayProfile
+                && WidgetActionCommand(rawValue: "cycleWorkspaceProfile") == .cycleWorkspaceProfile
+                && WidgetActionCommand(rawValue: "refreshBatteries") == .refreshBatteries,
+               "widget action commands round-trip cleanly across extension IPC")
+        suite.expect(WidgetStrings.supportedCodes == Set(AppLanguage.allCases.map(\.rawValue)),
+               "widget strings cover every supported app language")
+        for code in WidgetStrings.supportedCodes {
+            let localized = WidgetStrings.localized(code)
+            let values = Mirror(reflecting: localized).children.compactMap { $0.value as? String }
+            suite.expect(values.allSatisfy { !$0.isEmpty && !$0.contains("\u{2014}") },
+                         "widget strings for \(code) are non-empty and free of em-dashes")
+        }
+        // Deterministic Chinese script & region resolution (never dictionary iteration order).
+        let zhTW = WidgetStrings.localized("zh-TW")
+        let zhHK = WidgetStrings.localized("zh-HK")
+        let zhHans = WidgetStrings.localized("zh-Hans")
+        for _ in 0..<10 {
+            let twMatch = WidgetStrings.localized("zh-Hant-TW")
+            let hkMatch = WidgetStrings.localized("zh-Hant-HK")
+            let cnMatch = WidgetStrings.localized("zh-Hans-CN")
+            suite.expect(twMatch.batteriesTitle == zhTW.batteriesTitle && twMatch.noDevices == zhTW.noDevices,
+                         "WidgetStrings.localized(\"zh-Hant-TW\") deterministically resolves to zh-TW")
+            suite.expect(hkMatch.activeState == zhHK.activeState && hkMatch.pluggedIn == zhHK.pluggedIn,
+                         "WidgetStrings.localized(\"zh-Hant-HK\") deterministically resolves to zh-HK")
+            suite.expect(cnMatch.batteriesTitle == zhHans.batteriesTitle && cnMatch.noDevices == zhHans.noDevices,
+                         "WidgetStrings.localized(\"zh-Hans-CN\") deterministically resolves to zh-Hans")
+        }
+
+        // iOS USB & Wi-Fi battery parser, Bluetooth paired discovery, and Widget device customization
+        let udids = IOSDeviceBatterySampler.parseDeviceIDs("""
+        00008130-0011223344556677 (Network)
+        00008130-0011223344556677 (USB)
+        00008120-AABBCCDDEEFF0011 (Network)
+        """)
+        suite.expect(udids.count == 2
+                && udids[0].udid == "00008130-0011223344556677" && !udids[0].isNetwork
+                && udids[1].udid == "00008120-AABBCCDDEEFF0011" && udids[1].isNetwork,
+               "iOS device ID parser deduplicates UDIDs and prefers USB over Wi-Fi")
+        let parsedIPhone = IOSDeviceBatterySampler.parseBatteryDevice(
+            deviceInfoOutput: "DeviceName: iPhone de Alessandro\nProductType: iPhone16,2\n",
+            batteryOutput: "BatteryCurrentCapacity: 78\nBatteryIsCharging: true\nExternalConnected: true\n",
+            udid: "00008130-0011223344556677",
+            isNetwork: true,
+            now: baseDate
+        )
+        suite.expect(parsedIPhone?.category == .iphone
+                && parsedIPhone?.symbolName == "iphone"
+                && parsedIPhone?.name == "iPhone de Alessandro"
+                && parsedIPhone?.percent == 78
+                && parsedIPhone?.isCharging == true
+                && parsedIPhone?.transport == "Wi-Fi",
+               "iOS battery parser extracts iPhone name, charge, charging state and Wi-Fi transport")
+        let pairedBT = BluetoothDiscoverySupport.devices(fromSystemProfilerJSON: bluetoothJSON)
+        suite.expect(pairedBT.contains(where: { $0.name == "Old Mouse" && !$0.isConnected && $0.isPaired })
+                && pairedBT.contains(where: { $0.name == "AirPods Pro" && $0.isConnected && $0.components.count == 3 }),
+               "Bluetooth discovery surfaces both connected and paired-disconnected devices")
+        var devConfig = WidgetDeviceConfig()
+        let macDev = BatteryHubDevice(id: "Mac:internal", name: "MacBook Pro", category: .mac,
+                                      symbolName: "laptopcomputer", percent: 90, lastUpdated: baseDate)
+        let mouseDev = BatteryHubDevice(id: "Bluetooth:AA:BB", name: "Magic Mouse", category: .mouse,
+                                        symbolName: "computermouse", percent: 55, lastUpdated: baseDate)
+        let firstCompose = WidgetDeviceConfig.composeVisibleDevices(
+            liveDevices: [macDev, mouseDev], config: &devConfig, includeOfflineRecent: true, now: baseDate
+        )
+        suite.expect(firstCompose.map(\.id) == ["Mac:internal", "Bluetooth:AA:BB"],
+               "widget device composition sorts Mac ahead of Bluetooth peripherals by default")
+        let sleepCompose = WidgetDeviceConfig.composeVisibleDevices(
+            liveDevices: [macDev], config: &devConfig, includeOfflineRecent: true, now: baseDate.addingTimeInterval(600)
+        )
+        suite.expect(sleepCompose.count == 2 && sleepCompose[1].id == "Bluetooth:AA:BB" && !sleepCompose[1].isConnected,
+               "widget device composition preserves sleeping Bluetooth devices with last-known battery")
+        devConfig.hiddenDeviceIDs.insert("Bluetooth:AA:BB")
+        let hiddenCompose = WidgetDeviceConfig.composeVisibleDevices(
+            liveDevices: [macDev, mouseDev], config: &devConfig, includeOfflineRecent: true, now: baseDate.addingTimeInterval(610)
+        )
+        suite.expect(hiddenCompose.map(\.id) == ["Mac:internal"],
+               "widget device composition respects user-hidden devices")
+        let storeDomain = "com.vorssaint.tests.widget-customization-store"
+        let storeDefaults = UserDefaults(suiteName: storeDomain)!
+        storeDefaults.removePersistentDomain(forName: storeDomain)
+        defer { storeDefaults.removePersistentDomain(forName: storeDomain) }
+        let testStore = WidgetCustomizationStore(defaults: storeDefaults)
+        let unknownPercentBT = DiscoveredBluetoothDevice(
+            id: "Bluetooth:11:22:33",
+            name: "BT Keyboard",
+            address: "11:22:33",
+            category: .keyboard,
+            symbolName: "keyboard",
+            percent: nil,
+            isCharging: false,
+            components: [],
+            isConnected: true,
+            isPaired: true,
+            rssi: -50,
+            source: "Bluetooth"
+        )
+        testStore.pinBluetoothDevice(unknownPercentBT, now: baseDate)
+        suite.expect(testStore.config.pinnedDevices.first?.percent == BatteryHubDevice.unknownPercent
+                && testStore.config.pinnedDevices.first?.hasKnownPercent == false
+                && testStore.config.pinnedDevices.first?.displayPercentText == "--",
+               "pinBluetoothDevice does not fabricate 100% when discovered battery percent is nil")
+        let composedWithPinned = testStore.mergeAndRecordLiveDevices([macDev], now: baseDate)
+        let pinnedOut = composedWithPinned.first(where: { $0.id == "Bluetooth:11:22:33" })
+        suite.expect(pinnedOut != nil && pinnedOut?.isConnected == false && pinnedOut?.hasKnownPercent == false,
+               "non-live pinned Bluetooth device is marked disconnected with unknown percent")
+        for language in AppLanguage.allCases {
+            let ws = FeatureStrings.widgetSettings(language)
+            let values = Mirror(reflecting: ws).children.compactMap { $0.value as? String }
+            suite.expect(values.allSatisfy { !$0.isEmpty && !$0.contains("\u{2014}") },
+                         "widget settings strings for \(language.rawValue) are complete and free of em-dashes")
+        }
 
         // MARK: Watts & percent
 
@@ -1310,6 +1668,30 @@ enum MetricsFeatureTests {
                     && !strings.menuBarLabel.isEmpty && !strings.oneConnected.isEmpty,
                          "connected device strings are complete for \(language.rawValue)")
         }
+
+        // MARK: Vorssaint Utils Intel Brand & Zero-Upstream-Server Privacy Contract
+
+        suite.expect(AppInfo.name == "Vorssaint Utils Intel",
+                     "Vorssaint Utils Intel ships with its own distinct brand name")
+        let appPlist = NSDictionary(contentsOfFile: "Resources/Info.plist")
+        suite.expect((appPlist?["CFBundleIdentifier"] as? String) == "dev.aleramos.vorssaint-utils-intel"
+                && (appPlist?["CFBundleName"] as? String) == "Vorssaint Utils Intel"
+                && (appPlist?["CFBundleDisplayName"] as? String) == "Vorssaint Utils Intel"
+                && (appPlist?["CFBundleExecutable"] as? String) == "VorssaintUtilsIntel",
+                     "Info.plist uses Vorssaint Utils Intel's own bundle identifier and executable name")
+        suite.expect(ScreenshotSharingSupport.productionEndpoint == nil
+                && RecordingSharingSupport.productionEndpoint == nil
+                && (Defaults.registeredDefaults[DefaultsKey.screenshotSharingEnabled] as? Bool) == false
+                && (Defaults.registeredDefaults[DefaultsKey.recorderSharingEnabled] as? Bool) == false,
+                     "temporary cloud link uploads have no default upstream server and default to off")
+        let feedbackSource = (try? String(contentsOfFile: "Sources/Vorssaint/Services/Feedback/FeedbackService.swift", encoding: .utf8)) ?? ""
+        let screenshotShareSource = (try? String(contentsOfFile: "Sources/Vorssaint/Services/QuickTools/ScreenshotSharingSupport.swift", encoding: .utf8)) ?? ""
+        let recordingShareSource = (try? String(contentsOfFile: "Sources/Vorssaint/Services/Recorder/RecordingSharingSupport.swift", encoding: .utf8)) ?? ""
+        suite.expect(!feedbackSource.contains("screenshots.vorssaint.com")
+                && !screenshotShareSource.contains("screenshots.vorssaint.com")
+                && !recordingShareSource.contains("screenshots.vorssaint.com")
+                && feedbackSource.contains("aleramosdev/vorssaint-utils-intel/issues/new"),
+                     "no feedback or sharing service points to upstream screenshots.vorssaint.com")
 
         MetricFormat.locale = originalLocale
     }

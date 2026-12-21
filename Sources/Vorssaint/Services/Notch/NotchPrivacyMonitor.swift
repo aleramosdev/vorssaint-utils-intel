@@ -16,7 +16,10 @@ final class NotchPrivacyMonitor: ObservableObject {
     @Published private(set) var microphoneInUse = false
 
     private let queue = DispatchQueue(label: "com.vorssaint.notch.privacy", qos: .utility)
+    private let stateLock = NSLock()
+    private var consumers: Set<String> = []
     private var started = false
+    private static let notchConsumerID = "notch"
     private var watchedCameras: [CMIOObjectID] = []
     private var watchedMics: [AudioObjectID] = []
     private var devicesListenerBlock: CMIOObjectPropertyListenerBlock?
@@ -64,15 +67,20 @@ final class NotchPrivacyMonitor: ObservableObject {
 
     func syncWithPreferences() {
         if NotchSupport.isEnabled() && enabled {
-            start()
+            addConsumer(Self.notchConsumerID)
         } else {
-            stop()
+            removeConsumer(Self.notchConsumerID)
         }
     }
 
-    func start() {
-        guard !started else { return }
-        started = true
+    func addConsumer(_ id: String) {
+        let shouldStart: Bool = stateLock.withLock {
+            consumers.insert(id)
+            guard !started else { return false }
+            started = true
+            return true
+        }
+        guard shouldStart else { return }
         queue.async { [weak self] in
             self?.installListeners()
             self?.rebindCameras()
@@ -81,9 +89,14 @@ final class NotchPrivacyMonitor: ObservableObject {
         }
     }
 
-    func stop() {
-        guard started else { return }
-        started = false
+    func removeConsumer(_ id: String) {
+        let shouldStop: Bool = stateLock.withLock {
+            consumers.remove(id)
+            guard started && consumers.isEmpty else { return false }
+            started = false
+            return true
+        }
+        guard shouldStop else { return }
         queue.async { [weak self] in
             self?.removeListeners()
         }
@@ -91,6 +104,14 @@ final class NotchPrivacyMonitor: ObservableObject {
             if self.cameraInUse { self.cameraInUse = false }
             if self.microphoneInUse { self.microphoneInUse = false }
         }
+    }
+
+    func start() {
+        addConsumer(Self.notchConsumerID)
+    }
+
+    func stop() {
+        removeConsumer(Self.notchConsumerID)
     }
 
     private func installListeners() {

@@ -122,6 +122,7 @@ enum SettingsBackupSupport {
         DefaultsKey.featureHubKeptFeatures,
         DefaultsKey.brightnessUpdatePromptState,
         DefaultsKey.panelCollapsedResetVersion,
+        DefaultsKey.workspaceProfiles,
     ]
 
     /// Never exported: live state, per-machine placement, private content and
@@ -240,6 +241,8 @@ enum SettingsBackupSupport {
         // A fit measured against one Mac's camera housing would misfit another's.
         DefaultsKey.notchCameraFitWidth,
         DefaultsKey.notchCameraFitHeight,
+        // Per-Mac Bluetooth MAC addresses, iPhone UDIDs, and last-seen battery cache.
+        DefaultsKey.widgetDeviceConfig,
     ]
 
     /// The file's content: an envelope with the format version, the app

@@ -73,8 +73,21 @@ final class JunkCleaner: ObservableObject {
     @Published var items: [Item] = []
     /// The category currently being scanned, for the progress line.
     @Published private(set) var scanningCategory: CleanerSupport.Category?
+    /// Chosen scan preset for manual scans; unattended runs always stick to safe background roots.
+    @Published var scanProfile: CleanerScanProfile = .quick
+    /// Startup APFS volume breakdown (available, purgeable, local snapshots).
+    @Published private(set) var storageSummary: APFSStorageSummary?
 
     private init() {}
+
+    func refreshStorageSummary() {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let summary = CleanerDeepScanners.readAPFSStorageSummary()
+            DispatchQueue.main.async { [weak self] in
+                self?.storageSummary = summary
+            }
+        }
+    }
 
     /// Serializes scans so a re-scan started while one runs is ignored.
     private var scanToken = UUID()
@@ -124,29 +137,56 @@ final class JunkCleaner: ObservableObject {
         items = []
         phase = .scanning
         let screenshots = attended ? Self.screenshotSearch() : nil
+        let profile = attended ? scanProfile : .quick
+        let macPortsBusy = Self.isMacPortsBusy()
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard !cancellation.isCancelled else { return }
             let audioPluginIDs = Self.installedAudioPluginBundleIDs()
             let installedApps = Self.installedBundleIDs()
-            // A path claimed by the leftover scan must not reappear under
-            // caches or logs: one path, one row, one decision.
+            // A path claimed by the leftover scan or specialized scanners must
+            // not reappear under caches or logs: one path, one row, one decision.
             var claimed = Set<String>()
-            let categories: [(CleanerSupport.Category, () -> [Item])] = [
+            var categories: [(CleanerSupport.Category, () -> [Item])] = [
                 (.leftovers, {
                     let found = Self.scanLeftovers(installedApps: installedApps, audioPluginIDs: audioPluginIDs)
                     claimed.formUnion(found.map { $0.url.standardizedFileURL.path })
                     return found
                 }),
                 (.loginItems, { Self.scanOrphanedLaunchPlists(installed: installedApps.union(audioPluginIDs)) }),
-                (.caches, { Self.scanCaches(excluding: claimed, audioPluginIDs: audioPluginIDs) }),
+                (.developer, {
+                    let found = Self.scanDeveloperJunk(excluding: claimed, cancellation: cancellation)
+                    claimed.formUnion(found.map { $0.url.standardizedFileURL.path })
+                    return found
+                }),
+                (.browserCaches, {
+                    let found = Self.scanBrowserCaches(attended: attended, cancellation: cancellation)
+                    claimed.formUnion(CleanerDeepScanners.claimedCachePaths(from: found.map(\.url)))
+                    return found
+                }),
+                (.packageManagers, {
+                    let found = Self.scanPackageManagers(attended: attended, excluding: claimed,
+                                                         macPortsBusy: macPortsBusy, cancellation: cancellation)
+                    claimed.formUnion(found.map { $0.url.standardizedFileURL.path })
+                    return found
+                }),
+                (.caches, {
+                    let found = Self.scanCaches(excluding: claimed, audioPluginIDs: audioPluginIDs)
+                    claimed.formUnion(found.map { $0.url.standardizedFileURL.path })
+                    return found
+                }),
                 (.logs, { Self.scanLogs(excluding: claimed) }),
-                (.developer, { Self.scanDeveloperJunk() }),
                 (.trash, { Self.scanTrash() }),
                 (.deviceBackups, { Self.scanDeviceBackups() }),
-            ] + (screenshots.map { search in
-                [(.screenshots, { Self.scanScreenshots(in: search.folders, days: search.days) })]
-            } ?? [])
+            ]
+            if let search = screenshots {
+                categories.append((.screenshots, { Self.scanScreenshots(in: search.folders, days: search.days) }))
+            }
+            if attended {
+                categories.append((.oldInstallers, { Self.scanOldInstallers(cancellation: cancellation) }))
+                categories.append((.largeFiles, { Self.scanLargeFiles(cancellation: cancellation) }))
+            }
+            categories = categories.filter { profile.includes($0.0) }
             for (category, run) in categories {
                 guard !cancellation.isCancelled else { return }
                 DispatchQueue.main.async { [weak self] in
@@ -298,6 +338,26 @@ final class JunkCleaner: ObservableObject {
         }
         if item.category == .screenshots {
             guard isScreenshotFolderChild(url), isScreenCapture(url) else { return false }
+        }
+        if item.category == .browserCaches {
+            guard CleanerDeepScanners.isAllowedBrowserCachePath(url, home: home) else { return false }
+        }
+        if item.category == .packageManagers {
+            guard CleanerDeepScanners.isAllowedPackageManagerPath(url, home: home) else { return false }
+        }
+        if item.category == .oldInstallers {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard CleanerDeepScanners.isOldInstallerPath(url, home: home),
+                  values?.isRegularFile == true, values?.isSymbolicLink != true else { return false }
+        }
+        if item.category == .largeFiles {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard CleanerDeepScanners.isLargeFilePath(url, home: home),
+                  CleanerDeepScanners.isLargeFileCandidate(size: fileSize(url),
+                                                           isRegularFile: values?.isRegularFile == true,
+                                                           isSymbolicLink: values?.isSymbolicLink == true) else {
+                return false
+            }
         }
         // Depth guard: anything this shallow is a root of some kind, never junk.
         return url.pathComponents.count >= 4
@@ -628,19 +688,74 @@ final class JunkCleaner: ObservableObject {
         return sorted(found)
     }
 
-    private static func scanDeveloperJunk() -> [Item] {
+    private static func isMacPortsBusy() -> Bool {
+        MacPortsManager.shared.isBusy || MacPortsManager.shared.isLoadingOutdated
+    }
+
+    private static func scanDeveloperJunk(excluding claimed: Set<String> = [],
+                                          cancellation: CleanerSupport.ScanCancellation? = nil) -> [Item] {
         let fm = FileManager.default
         var found: [Item] = []
-        for path in CleanerPolicy.developerJunkPaths {
-            let url = URL(fileURLWithPath: NSHomeDirectory() + path)
-            guard fm.fileExists(atPath: url.path) else { continue }
-            let size = directorySize(of: url, fm: fm)
+        let targets: [(path: String, recommended: Bool)] =
+            CleanerPolicy.developerJunkPaths.map { ($0, CleanerPolicy.precheckDeveloper) }
+            + CleanerPolicy.optionalDeveloperJunkPaths.map { ($0, false) }
+        for target in targets {
+            if cancellation?.isCancelled == true { return [] }
+            let url = URL(fileURLWithPath: NSHomeDirectory() + target.path).standardizedFileURL
+            guard !claimed.contains(url.path),
+                  !UninstallerSupport.isSymbolicLink(url),
+                  fm.fileExists(atPath: url.path) else { continue }
+            let size = directorySize(of: url, fm: fm, cancellation: cancellation)
+            if cancellation?.isCancelled == true { return [] }
             guard size > 0 else { continue }
+            let label = target.path == "/Library/Developer/Xcode/Archives"
+                ? "Xcode Archives" : url.lastPathComponent
             found.append(Item(url: url, category: .developer, size: size,
-                              detail: url.lastPathComponent,
-                              recommended: CleanerPolicy.precheckDeveloper))
+                              detail: label,
+                              recommended: target.recommended))
         }
         return sorted(found)
+    }
+
+    private static func scanBrowserCaches(attended: Bool,
+                                          cancellation: CleanerSupport.ScanCancellation) -> [Item] {
+        let fm = FileManager.default
+        return CleanerDeepScanners.scanBrowserCaches(attended: attended, cancellation: cancellation) {
+            directorySize(of: $0, fm: fm, cancellation: cancellation)
+        }.map {
+            Item(url: $0.url, category: .browserCaches, size: $0.size,
+                 detail: $0.detail, recommended: $0.recommended)
+        }
+    }
+
+    private static func scanPackageManagers(attended: Bool,
+                                            excluding claimed: Set<String>,
+                                            macPortsBusy: Bool,
+                                            cancellation: CleanerSupport.ScanCancellation) -> [Item] {
+        let fm = FileManager.default
+        return CleanerDeepScanners.scanPackageManagers(excluding: claimed,
+                                                       attended: attended,
+                                                       macPortsBusy: macPortsBusy,
+                                                       cancellation: cancellation) {
+            directorySize(of: $0, fm: fm, cancellation: cancellation)
+        }.map {
+            Item(url: $0.url, category: .packageManagers, size: $0.size,
+                 detail: $0.detail, recommended: $0.recommended)
+        }
+    }
+
+    private static func scanOldInstallers(cancellation: CleanerSupport.ScanCancellation) -> [Item] {
+        CleanerDeepScanners.scanOldInstallers(cancellation: cancellation) { fileSize($0) }.map {
+            Item(url: $0.url, category: .oldInstallers, size: $0.size,
+                 detail: $0.detail, recommended: $0.recommended)
+        }
+    }
+
+    private static func scanLargeFiles(cancellation: CleanerSupport.ScanCancellation) -> [Item] {
+        CleanerDeepScanners.scanLargeFiles(cancellation: cancellation) { fileSize($0) }.map {
+            Item(url: $0.url, category: .largeFiles, size: $0.size,
+                 detail: $0.detail, recommended: $0.recommended)
+        }
     }
 
     /// Old iPhone and iPad backups under MobileSync: with caches, the other
@@ -787,20 +902,29 @@ final class JunkCleaner: ObservableObject {
         items.sorted { $0.size > $1.size }
     }
 
-    private static func directorySize(of url: URL, fm: FileManager) -> Int64 {
+    private static func directorySize(of url: URL, fm: FileManager,
+                                      cancellation: CleanerSupport.ScanCancellation? = nil) -> Int64 {
+        if cancellation?.isCancelled == true { return 0 }
         if UninstallerSupport.isSymbolicLink(url) { return 0 }
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
         if !isDir.boolValue { return fileSize(url) }
         var total: Int64 = 0
+        let keys: [URLResourceKey] = [.isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
         if let enumerator = fm.enumerator(at: url,
-                                          includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey],
+                                          includingPropertiesForKeys: keys,
                                           options: [], errorHandler: nil) {
             for case let item as URL in enumerator {
-                if UninstallerSupport.isSymbolicLink(item) {
+                if cancellation?.isCancelled == true { return 0 }
+                let values = try? item.resourceValues(forKeys: Set(keys))
+                if values?.isSymbolicLink == true || UninstallerSupport.isSymbolicLink(item) {
                     continue
                 }
-                total += fileSize(item)
+                if let allocated = values?.totalFileAllocatedSize ?? values?.fileAllocatedSize {
+                    total += Int64(allocated)
+                } else {
+                    total += fileSize(item)
+                }
             }
         }
         return total

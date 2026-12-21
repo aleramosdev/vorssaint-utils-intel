@@ -15,6 +15,9 @@ struct EnergySettings: View {
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var extraBrightness = ExtraBrightnessService.shared
     @ObservedObject private var brightness = BrightnessService.shared
+    @ObservedObject private var chargeLimiter = BatteryChargeLimiterService.shared
+    @AppStorage(DefaultsKey.batteryChargeLimitEnabled) private var batteryChargeLimitEnabled = false
+    @AppStorage(DefaultsKey.batteryChargeLimitPercent) private var batteryChargeLimitPercent = 80
     @AppStorage(DefaultsKey.brightnessControlEnabled) private var brightnessEnabled = false
     @AppStorage(DefaultsKey.brightnessKeysEnabled) private var brightnessKeysEnabled = false
     @AppStorage(DefaultsKey.brightnessOSDEnabled) private var brightnessOSDEnabled = false
@@ -39,6 +42,8 @@ struct EnergySettings: View {
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleEnabled) private var keepAwakeMouseJiggle = false
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleInterval) private var keepAwakeMouseJiggleInterval = 5
     @State private var brightnessOptionsExpanded = false
+    @State private var draftChargeLimit: Double = 80
+    @State private var isDraggingChargeLimit = false
 
     var body: some View {
         ScrollView {
@@ -54,6 +59,9 @@ struct EnergySettings: View {
                     keepAwakeCard
                         .settingsSectionAnchor(.keepAwake, cornerRadius: 16)
                     keepAwakeOptionsCard
+                    if PowerSampler.hasInternalBattery {
+                        batteryChargeLimitCard
+                    }
                 }
                 if (focus == nil || focus == .brightness), AppFeature.brightness.isAvailable {
                     displaysCard
@@ -81,7 +89,13 @@ struct EnergySettings: View {
             keepAwakeIconTint = Defaults.sanitizedKeepAwakeIconTint(keepAwakeIconTint).rawValue
             keepAwakeActiveIcon = Defaults.sanitizedKeepAwakeActiveIcon(keepAwakeActiveIcon).rawValue
             keepAwakeMouseJiggleInterval = Defaults.sanitizedKeepAwakeMouseJiggleInterval(keepAwakeMouseJiggleInterval)
+            draftChargeLimit = Double(BatteryChargeLimitPolicy.sanitizedLimit(batteryChargeLimitPercent))
             refreshVisibleServices()
+        }
+        .onChange(of: batteryChargeLimitPercent) { _, newValue in
+            if !isDraggingChargeLimit {
+                draftChargeLimit = Double(BatteryChargeLimitPolicy.sanitizedLimit(newValue))
+            }
         }
         .onChange(of: focus) { _, _ in refreshVisibleServices() }
     }
@@ -89,6 +103,9 @@ struct EnergySettings: View {
     private func refreshVisibleServices() {
         if focus == nil || focus == .keepAwake {
             awake.refreshPasswordlessStatus()
+            if PowerSampler.hasInternalBattery {
+                chargeLimiter.syncWithPreferences()
+            }
         }
         if focus == nil || focus == .extraBrightness {
             ExtraBrightnessService.shared.syncWithPreferences()
@@ -286,6 +303,124 @@ struct EnergySettings: View {
 
     private var clamshellCaption: String {
         awake.clamshellSetupInProgress ? l10n.s.configuring : l10n.s.clamshellExplanation
+    }
+
+    // MARK: - Battery Charge Limiter (SMC)
+
+    private var batteryChargeLimitCard: some View {
+        let strings = FeatureStrings.batteryChargeLimit(l10n.language)
+        let controlsDisabled = chargeLimiter.status == .unsupported || chargeLimiter.status == .needsApproval
+        let displayedLimit = Int(isDraggingChargeLimit
+            ? draftChargeLimit
+            : Double(BatteryChargeLimitPolicy.sanitizedLimit(batteryChargeLimitPercent)))
+        return SettingsCard(title: strings.cardTitle) {
+            SettingsRow(symbol: "battery.75percent", title: strings.enableToggle, caption: strings.enableCaption) {
+                Toggle(strings.enableToggle, isOn: $batteryChargeLimitEnabled)
+                    .labelsHidden()
+                    .onChange(of: batteryChargeLimitEnabled) { _, _ in
+                        chargeLimiter.syncWithPreferences()
+                    }
+            }
+            if batteryChargeLimitEnabled {
+                HStack(spacing: 10) {
+                    Text(strings.limitLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Slider(
+                        value: Binding(
+                            get: {
+                                isDraggingChargeLimit
+                                    ? draftChargeLimit
+                                    : Double(BatteryChargeLimitPolicy.sanitizedLimit(batteryChargeLimitPercent))
+                            },
+                            set: { newValue in
+                                let stepped = Double(BatteryChargeLimitPolicy.sanitizedLimit(Int((newValue / 5.0).rounded()) * 5))
+                                draftChargeLimit = stepped
+                                if !isDraggingChargeLimit {
+                                    batteryChargeLimitPercent = Int(stepped)
+                                    chargeLimiter.syncWithPreferences()
+                                }
+                            }
+                        ),
+                        in: 50...100,
+                        step: 5,
+                        onEditingChanged: { editing in
+                            isDraggingChargeLimit = editing
+                            if !editing {
+                                let committed = BatteryChargeLimitPolicy.sanitizedLimit(Int((draftChargeLimit / 5.0).rounded()) * 5)
+                                batteryChargeLimitPercent = committed
+                                draftChargeLimit = Double(committed)
+                                chargeLimiter.syncWithPreferences()
+                            }
+                        }
+                    )
+                    .controlSize(.small)
+                    .disabled(controlsDisabled)
+                    Text("\(displayedLimit)%")
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .frame(width: 40, alignment: .trailing)
+                }
+
+                HStack(spacing: 8) {
+                    ForEach([70, 80, 90], id: \.self) { preset in
+                        Button("\(preset)%") {
+                            batteryChargeLimitPercent = preset
+                            draftChargeLimit = Double(preset)
+                            chargeLimiter.syncWithPreferences()
+                        }
+                        .controlSize(.mini)
+                        .buttonStyle(.bordered)
+                        .disabled(controlsDisabled)
+                    }
+                    Spacer()
+                    if chargeLimiter.topUpActive {
+                        Button(strings.topUpCancelButton) {
+                            chargeLimiter.cancelTopUp()
+                        }
+                        .controlSize(.small)
+                        .disabled(controlsDisabled)
+                    } else {
+                        Button(strings.topUpButton) {
+                            chargeLimiter.startTopUpToFull()
+                        }
+                        .controlSize(.small)
+                        .disabled(controlsDisabled)
+                    }
+                }
+
+                switch chargeLimiter.status {
+                case .limited(let pct):
+                    Text(String(format: strings.statusLimitedFormat, pct))
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                case .topUp:
+                    Text(strings.statusTopUp)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                case .needsApproval:
+                    HStack {
+                        Text(strings.statusNeedsApproval)
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button(strings.authorizeButton) {
+                            chargeLimiter.requestHelperAuthorization()
+                        }
+                        .controlSize(.small)
+                    }
+                case .unsupported:
+                    Text(strings.statusUnsupported)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                case .failed:
+                    Text(strings.statusFailed)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                case .disabled:
+                    EmptyView()
+                }
+            }
+        }
     }
 
     // MARK: - Displays

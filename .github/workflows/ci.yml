@@ -34,13 +34,14 @@ jobs:
 
       - name: Verify Universal 2 Binary (arm64 & x86_64)
         run: |
-          lipo -info build/Vorssaint | grep "x86_64" | grep "arm64"
-          lipo -info build/VorssaintFinderNewFile | grep "x86_64" | grep "arm64"
-          lipo -info build/com.vorssaint.utils.fan-control | grep "x86_64" | grep "arm64"
-          lipo -info build/libVorssaintNowPlaying.dylib | grep "x86_64" | grep "arm64"
+          lipo -info build/VorssaintUtilsIntel | grep "x86_64" | grep "arm64"
+          lipo -info build/VorssaintUtilsIntelFinderNewFile | grep "x86_64" | grep "arm64"
+          lipo -info build/VorssaintUtilsIntelWidgets | grep "x86_64" | grep "arm64"
+          lipo -info build/dev.aleramos.vorssaint-utils-intel.fan-control | grep "x86_64" | grep "arm64"
+          lipo -info build/libVorssaintUtilsIntelNowPlaying.dylib | grep "x86_64" | grep "arm64"
 
       - name: Selftest
-        run: ./build/Vorssaint --selftest
+        run: ./build/VorssaintUtilsIntel --selftest
 
       - name: Unit tests
         run: ./build.sh --test
@@ -59,13 +60,14 @@ jobs:
 
       - name: Verify Universal 2 Binary (arm64 & x86_64)
         run: |
-          lipo -info build/Vorssaint | grep "x86_64" | grep "arm64"
-          lipo -info build/VorssaintFinderNewFile | grep "x86_64" | grep "arm64"
-          lipo -info build/com.vorssaint.utils.fan-control | grep "x86_64" | grep "arm64"
-          lipo -info build/libVorssaintNowPlaying.dylib | grep "x86_64" | grep "arm64"
+          lipo -info build/VorssaintUtilsIntel | grep "x86_64" | grep "arm64"
+          lipo -info build/VorssaintUtilsIntelFinderNewFile | grep "x86_64" | grep "arm64"
+          lipo -info build/VorssaintUtilsIntelWidgets | grep "x86_64" | grep "arm64"
+          lipo -info build/dev.aleramos.vorssaint-utils-intel.fan-control | grep "x86_64" | grep "arm64"
+          lipo -info build/libVorssaintUtilsIntelNowPlaying.dylib | grep "x86_64" | grep "arm64"
 
       - name: Selftest
-        run: ./build/Vorssaint --selftest
+        run: ./build/VorssaintUtilsIntel --selftest
 
       - name: Package DMG
         run: ./Tools/make-dmg.sh

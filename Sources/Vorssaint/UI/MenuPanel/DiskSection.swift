@@ -8,6 +8,7 @@ struct DiskSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @ObservedObject private var protection = DiskProtectionService.shared
+    @ObservedObject private var thermalSampler = ThermalThrottleSampler.shared
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
     @AppStorage(DefaultsKey.monitorGraphDisk) private var showGraph = true
@@ -320,14 +321,51 @@ struct DiskSection: View {
                 blockHeader(l10n.s.monitorItemDiskSMART, editing: editing, visible: $diskSMART)
                 VStack(alignment: .leading, spacing: 5) {
                     diskTitleRow(disk, showsTags: !diskUsage)
+                    let matchedNVMe = disk.isInternal
+                        ? thermalSampler.nvmeHealth(forWholeDisk: disk.wholeDisk)
+                        : nil
+                    if let nvme = matchedNVMe, nvme.criticalWarning {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(PanelMetricColor.red(for: colorScheme))
+                            Text(ThermalAndDiskHealthSupport.localizedStrings(for: l10n.language).smartCriticalWarning)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(PanelMetricColor.red(for: colorScheme))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(PanelMetricColor.red(for: colorScheme).opacity(0.12),
+                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
                     if let smart = disk.smart {
                         smartRows(smart)
+                    } else if let nvme = matchedNVMe {
+                        if let health = nvme.healthRemainingPercent {
+                            smartRow(l10n.s.diskHealth, "\(health)%")
+                        }
+                        if let temp = nvme.temperatureCelsius {
+                            smartRow(l10n.s.diskTemperature, MetricFormat.temperature(temp, unit: displayTemperatureUnit))
+                        }
+                        if let written = nvme.totalWrittenBytes {
+                            smartRow(l10n.s.diskTotalWritten, MetricFormat.diskBytesPrecise(written))
+                        }
+                        if let hours = nvme.powerOnHours {
+                            smartRow(l10n.s.diskPowerOnHours, "\(hours)")
+                        }
+                        if let cycles = nvme.powerCycles {
+                            smartRow(l10n.s.diskPowerCycles, "\(cycles)")
+                        }
                     } else {
                         Text(l10n.s.diskSMARTUnavailable)
                             .font(.system(size: 10.5))
                             .foregroundStyle(.tertiary)
                     }
                 }
+            }
+            .onAppear {
+                thermalSampler.refreshIfNeeded()
             }
         }
     }

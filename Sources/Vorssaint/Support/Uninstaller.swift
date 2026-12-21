@@ -14,10 +14,16 @@ import ServiceManagement
 /// `SMAppService.mainApp` is scoped to the running app's bundle identifier.
 enum Uninstaller {
     static func runAndExit() -> Never {
+        // Restore any active SMC battery charge ceiling before unregistering
+        // the shared privileged helper daemon so the Mac is never left capped.
+        let batteryRestored = BatteryChargeLimiterService.shared.restoreForRemoval()
+        print(batteryRestored
+              ? "UNINSTALL: battery charge limit restored"
+              : "UNINSTALL: battery charge limit restore could not be confirmed")
         // The fan helper is a daemon service of its own, so unregistering the
         // main app as a login item never reaches it. Without this its root
         // registration outlives the bundle that carried its executable.
-        let detached = FanControlService.restoreAndUnregisterForRemoval()
+        let detached = batteryRestored && FanControlService.restoreAndUnregisterForRemoval()
         print(detached
               ? "UNINSTALL: fan helper daemon unregistered"
               : "UNINSTALL: fan helper daemon still registered")

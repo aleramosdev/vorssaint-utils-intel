@@ -16,6 +16,20 @@ enum UpdateServiceSupport {
         return actual == expectedHex.lowercased()
     }
 
+    /// Extracts a 64-character lowercase hex SHA-256 digest from standard
+    /// `shasum -a 256` output (`<digest>  <filename>`) or a bare digest string.
+    static func parseSHA256File(_ text: String) -> String? {
+        guard let token = text.split(whereSeparator: \.isWhitespace).first else { return nil }
+        let candidate = String(token).lowercased()
+        guard candidate.utf8.count == SHA256.byteCount * 2,
+              candidate.unicodeScalars.allSatisfy({
+                  ($0 >= "0" && $0 <= "9") || ($0 >= "a" && $0 <= "f")
+              }) else {
+            return nil
+        }
+        return candidate
+    }
+
     // MARK: - Pre-release Identifier
 
     enum PrereleaseIdentifier: Comparable, Equatable, CustomStringConvertible {
@@ -142,7 +156,24 @@ enum UpdateServiceSupport {
         let isDraft: Bool
         let dmgURL: URL?
         let dmgExpectedBytes: Int64?
+        let sha256URL: URL?
         let body: String?
+
+        init(tagName: String,
+             isPrerelease: Bool,
+             isDraft: Bool,
+             dmgURL: URL?,
+             dmgExpectedBytes: Int64?,
+             sha256URL: URL? = nil,
+             body: String?) {
+            self.tagName = tagName
+            self.isPrerelease = isPrerelease
+            self.isDraft = isDraft
+            self.dmgURL = dmgURL
+            self.dmgExpectedBytes = dmgExpectedBytes
+            self.sha256URL = sha256URL
+            self.body = body
+        }
     }
 
     /// Selects the best update candidate from a list of releases based on channel preferences.

@@ -833,6 +833,124 @@ enum CommandBarCatalog {
                     CommandBarService.shared.query = ""
                 }))
         }
+        let workspaceStrings = FeatureStrings.workspaceProfiles(language)
+        let (savedWorkspaces, activeWorkspaceID) = MainActor.assumeIsolated {
+            (WorkspaceProfileService.shared.profiles, WorkspaceProfileService.shared.activeProfileID)
+        }
+        for profile in savedWorkspaces {
+            let active = activeWorkspaceID == profile.id
+            entries.append(CommandBarEntry(
+                id: "action.workspaceProfile.\(profile.id.uuidString)",
+                title: profile.name,
+                subtitle: workspaceStrings.sectionTitle,
+                keywords: ([workspaceStrings.sectionTitle, WorkspaceProfileStrings.enUS.sectionTitle]
+                    + WorkspaceProfileSupport.summaryTags(for: profile))
+                    .joined(separator: " "),
+                icon: .symbol(profile.symbolName),
+                isActive: active,
+                run: { _ in
+                    Task { @MainActor in WorkspaceProfileService.shared.apply(profile) }
+                }))
+        }
+        if savedWorkspaces.count >= 2 {
+            entries.append(CommandBarEntry(
+                id: "action.workspaceProfile.cycle",
+                title: workspaceStrings.cycleCommandTitle,
+                subtitle: workspaceStrings.sectionTitle,
+                keywords: WorkspaceProfileStrings.enUS.cycleCommandTitle,
+                icon: .symbol("square.stack.3d.up.fill"),
+                run: { _ in
+                    Task { @MainActor in WorkspaceProfileService.shared.cycleNextProfile() }
+                }))
+        }
+        if AppFeature.displayStudio.isAvailable {
+            let displayStrings = FeatureStrings.displayStudio(language)
+            let displayEnglish = FeatureStrings.displayStudio(.enUS)
+            for displayProfile in DisplayStudioService.shared.profiles {
+                let active = DisplayStudioService.shared.lastAppliedProfileName == displayProfile.name
+                entries.append(CommandBarEntry(
+                    id: "action.displayProfile.\(displayProfile.id.uuidString)",
+                    title: displayProfile.name,
+                    subtitle: displayStrings.pageTitle,
+                    keywords: [displayStrings.pageTitle, displayStrings.profilesSection,
+                               displayEnglish.pageTitle, displayEnglish.profilesSection]
+                        .joined(separator: " "),
+                    icon: .symbol("display.2"),
+                    isActive: active,
+                    run: { _ in DisplayStudioService.shared.applyProfile(displayProfile) }))
+            }
+            if let primary = DisplayStudioService.shared.displays.first(where: { !$0.info.isBuiltIn })
+                ?? DisplayStudioService.shared.displays.first {
+                let blackoutOn = DisplayImageEngine.shared.adjustment(for: primary.info.fingerprint).filterMode == .blackout
+                entries.append(CommandBarEntry(
+                    id: "action.displayStudio.blackout",
+                    title: workspaceStrings.displayBlackoutCommand,
+                    subtitle: displayStrings.pageTitle,
+                    keywords: [displayStrings.pageTitle, "blackout oled dim screen",
+                               WorkspaceProfileStrings.enUS.displayBlackoutCommand].joined(separator: " "),
+                    icon: .symbol(blackoutOn ? "sun.max.fill" : "moon.fill"),
+                    isActive: blackoutOn,
+                    run: { _ in
+                        DisplayImageEngine.shared.toggleBlackout(
+                            displayID: primary.info.id,
+                            fingerprint: primary.info.fingerprint
+                        )
+                    }))
+            }
+        }
+        if AppFeature.tactileAudio.isAvailable {
+            let tactileStrings = FeatureStrings.tactileAudio(language)
+            let tactileOn = UserDefaults.standard.bool(forKey: DefaultsKey.tactileAudioEnabled)
+            entries.append(CommandBarEntry(
+                id: "action.tactileAudio.toggle",
+                title: String(format: tactileOn ? bar.turnOffFormat : bar.turnOnFormat, tactileStrings.pageTitle),
+                subtitle: groupTitle(.mouseKeyboard, hub: hub),
+                keywords: [tactileStrings.pageTitle, "keyboard sound switch mechanical mute",
+                           FeatureStrings.tactileAudio(.enUS).pageTitle].joined(separator: " "),
+                icon: .symbol(tactileOn ? "waveform.circle.fill" : "waveform"),
+                isActive: tactileOn,
+                trouble: accessibilityTrouble(),
+                run: { _ in
+                    TactileAudioService.shared.toggleEnabled()
+                    let nowOn = UserDefaults.standard.bool(forKey: DefaultsKey.tactileAudioEnabled)
+                    QuickToolHUD.show(
+                        icon: nowOn ? "waveform" : "speaker.slash",
+                        message: tactileStrings.pageTitle
+                    )
+                }))
+            entries.append(CommandBarEntry(
+                id: "action.tactileAudio.cycle",
+                title: workspaceStrings.tactileCycleCommand,
+                subtitle: tactileStrings.pageTitle,
+                keywords: [tactileStrings.pageTitle, "keyboard sound switch mechanical",
+                           WorkspaceProfileStrings.enUS.tactileCycleCommand].joined(separator: " "),
+                icon: .symbol("waveform"),
+                run: { _ in
+                    TactileAudioService.shared.cycleNextProfile()
+                    let activeName = TactileAudioService.shared.allProfileChoices
+                        .first(where: { $0.id == TactileAudioService.shared.activeProfileID })?.name
+                        ?? TactileAudioService.shared.activeProfileID
+                    QuickToolHUD.show(icon: "waveform", message: activeName)
+                }))
+        }
+        let (organizerActive, organizerCollapsed) = MainActor.assumeIsolated {
+            (MenuBarOrganizerService.shared.isActive, MenuBarOrganizerService.shared.isCollapsed)
+        }
+        if organizerActive {
+            let organizerStrings = FeatureStrings.menuBarOrganizer(language)
+            entries.append(CommandBarEntry(
+                id: "action.menuBarOrganizer.toggle",
+                title: workspaceStrings.menuBarToggleCommand,
+                subtitle: organizerStrings.cardTitle,
+                keywords: [organizerStrings.cardTitle, "menu bar hide collapse icons",
+                           WorkspaceProfileStrings.enUS.menuBarToggleCommand].joined(separator: " "),
+                icon: .symbol(organizerCollapsed ? "chevron.left.circle" : "chevron.right.circle"),
+                isActive: organizerCollapsed,
+                run: { _ in
+                    Task { @MainActor in MenuBarOrganizerService.shared.toggle() }
+                }))
+        }
+
         let feedback = FeatureStrings.feedback(language)
         entries.append(CommandBarEntry(
             id: "action.feedback.bug",

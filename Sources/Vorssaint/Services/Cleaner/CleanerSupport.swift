@@ -16,6 +16,7 @@ enum CleanerSupport {
     /// end: the raw value is a stable identity.
     enum Category: Int, CaseIterable, Identifiable {
         case leftovers, loginItems, caches, logs, developer, trash, deviceBackups, screenshots
+        case browserCaches, packageManagers, oldInstallers, largeFiles
 
         var id: Int { rawValue }
     }
@@ -58,7 +59,7 @@ enum CleanerSupport {
     static func isProtectedBundleID(_ id: String) -> Bool {
         let lowered = id.lowercased()
         let wrapped = "." + lowered + "."
-        if wrapped.contains(".com.apple.") || wrapped.contains(".com.vorssaint.")
+        if wrapped.contains(".com.apple.") || wrapped.contains(".dev.aleramos.vorssaint-utils-intel.") || wrapped.contains(".com.vorssaint.")
             || wrapped.contains(".developer.apple.") || wrapped.contains(".is.workflow.") {
             return true
         }

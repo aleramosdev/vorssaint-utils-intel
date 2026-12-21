@@ -13,6 +13,9 @@ enum HarnessReaderContractTests {
         openCodeGolden(suite)
         copilotGolden(suite)
         cursorGolden(suite)
+        antigravityGolden(suite)
+        geminiCLIGolden(suite)
+        clineGolden(suite)
     }
 
     private static func line(_ json: String) -> Data { Data(json.utf8) }
@@ -166,5 +169,155 @@ enum HarnessReaderContractTests {
         suite.expect(reader.parse(end, state: &state, now: now)
                         == [.turnEnded(now, completed: true, duration: nil)] && !state.turnOpen,
                      "a Cursor turn_ended finishes its turn")
+    }
+
+    private static func antigravityGolden(_ suite: TestSuite) {
+        let now = Date(timeIntervalSince1970: 1_790_088_000)
+        var state = AgentLogState()
+        AntigravityReader.adopt(
+            path: "/Users/me/.gemini/antigravity/brain/conv-123/.system_generated/logs/transcript.jsonl",
+            into: &state)
+        let reader = AgentProvider.antigravity.reader
+        suite.expect(state.session == "conv-123" && state.project == "Antigravity",
+                     "an Antigravity transcript path names its conversation session")
+        let input = line(#"{"type":"USER_INPUT","created_at":"2026-12-10T18:00:00Z","step_index":0}"#)
+        let began = reader.parse(input, state: &state, now: now)
+        suite.expect(began.contains { if case .turnBegan = $0 { return true }; return false } && state.turnOpen,
+                     "an Antigravity USER_INPUT opens a turn")
+        let reply = line(#"{"type":"PLANNER_RESPONSE","created_at":"2026-12-10T18:00:05Z","step_index":1,"model":"gemini-4-neon-xhigh","input_tokens":10000,"cache_read_tokens":50000,"output_tokens":2000}"#)
+        let parsed = reader.parse(reply, state: &state, now: now)
+        let usageRecord = parsed.compactMap { entry -> AgentUsageRecord? in
+            if case let .usage(_, record, _) = entry { return record }
+            return nil
+        }.first
+        suite.expect(usageRecord?.provider == .antigravity
+                     && usageRecord?.tokens.input == 10_000
+                     && usageRecord?.tokens.cacheRead == 50_000
+                     && usageRecord?.tokens.output == 2_000
+                     && (usageRecord?.cost ?? 0) > 0,
+                     "an Antigravity PLANNER_RESPONSE records tokens and Gemini list pricing")
+        let checkpoint = line(#"{"type":"CHECKPOINT","created_at":"2026-12-10T18:00:12Z"}"#)
+        suite.expect(reader.parse(checkpoint, state: &state, now: now).contains {
+            if case .turnSettled = $0 { return true }; return false
+        } && !state.turnOpen, "an Antigravity CHECKPOINT settles the open turn")
+
+        // Missing step_index falls back to timestamp+tokens rather than colliding on :0
+        let noStepA = line(#"{"type":"PLANNER_RESPONSE","created_at":"2026-12-10T18:01:00Z","model":"gemini-4-neon-xhigh","input_tokens":1000,"output_tokens":200}"#)
+        let noStepB = line(#"{"type":"PLANNER_RESPONSE","created_at":"2026-12-10T18:01:05Z","model":"gemini-4-neon-xhigh","input_tokens":1500,"output_tokens":300}"#)
+        let keyA = reader.parse(noStepA, state: &state, now: now).compactMap { entry -> String? in
+            if case let .usage(key, _, _) = entry { return key }
+            return nil
+        }.first
+        let keyB = reader.parse(noStepB, state: &state, now: now).compactMap { entry -> String? in
+            if case let .usage(key, _, _) = entry { return key }
+            return nil
+        }.first
+        suite.expect(keyA != nil && keyB != nil && keyA != keyB && keyA?.hasSuffix(":0") == false,
+                     "Antigravity PLANNER_RESPONSE without step_index produces distinct non-colliding keys")
+    }
+
+    private static func geminiCLIGolden(_ suite: TestSuite) {
+        let now = Date(timeIntervalSince1970: 1_790_088_000)
+        var state = AgentLogState()
+        GeminiCLIReader.adopt(path: "/Users/me/.gemini/tmp/abcdef123456/chats/session-1.jsonl", into: &state)
+        let reader = AgentProvider.geminiCLI.reader
+        suite.expect(state.session == "session-1" && state.project == "Gemini · abcdef12",
+                     "a Gemini CLI chat path names its session and project hash")
+        let prompt = line(#"{"type":"user","timestamp":"2026-12-10T18:00:00Z","cwd":"/Users/me/code/app"}"#)
+        _ = reader.parse(prompt, state: &state, now: now)
+        suite.expect(state.project == "app" && state.turnOpen, "Gemini CLI user turn adopts cwd and opens turn")
+        let reply = line(#"{"id":"g1","type":"gemini","timestamp":"2026-12-10T18:00:04Z","model":"gemini-2.5-pro","tokens":{"input":4000,"cached":10000,"output":1000,"thoughts":500},"finishReason":"STOP"}"#)
+        let parsed = reader.parse(reply, state: &state, now: now)
+        suite.expect(parsed.contains { if case .usage(_, let r, _) = $0 { return r.tokens.reasoning == 500 && (r.cost ?? 0) > 0 }; return false }
+                     && !state.turnOpen,
+                     "Gemini CLI reply parses tokens, thoughts, Gemini pricing and closes on finishReason")
+
+        let floatReply = line(#"{"id":"g2","type":"gemini","timestamp":1790088004.5,"model":"gemini-2.5-pro","tokens":{"input":14000,"cached":10000,"output":1000},"finishReason":"STOP"}"#)
+        let floatRecord = reader.parse(floatReply, state: &state, now: now).compactMap { entry -> AgentUsageRecord? in
+            if case let .usage(_, r, _) = entry { return r }
+            return nil
+        }.first
+        suite.expect(floatRecord.map { abs($0.date.timeIntervalSince1970 - 1_790_088_004.5) < 0.001 } == true
+                     && floatRecord?.tokens.input == 4000 && floatRecord?.tokens.cacheRead == 10_000,
+                     "Gemini CLI supports floating-point Unix timestamps and subtracts cached tokens when cached <= input")
+    }
+
+    private static func clineGolden(_ suite: TestSuite) {
+        let now = Date(timeIntervalSince1970: 1_790_088_000)
+        var state = AgentLogState()
+        ClineReader.adopt(path: "/Users/me/Library/Application Support/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/1740000/ui_messages.json", into: &state)
+        let reader = AgentProvider.cline.reader
+        suite.expect(state.session == "1740000" && state.project == "Cline",
+                     "Cline task path names its session and extension")
+        let req = line(#"{"kind":"api_req","session":"1740000","index":2,"ts":1790088000000,"model":"deepseek-r1","tokensIn":8000,"tokensOut":1500,"cacheWrites":0,"cacheReads":2000,"cost":0.012}"#)
+        let parsed = reader.parse(req, state: &state, now: now)
+        suite.expect(parsed.contains { if case .usage(_, let r, _) = $0 { return r.provider == .cline && r.tokens.total == 11_500 && (r.cost ?? 0) > 0 }; return false },
+                     "Cline api_req event parses token counts and DeepSeek pricing")
+        let done = line(#"{"kind":"task_completed","session":"1740000","ts":1790088020000}"#)
+        suite.expect(reader.parse(done, state: &state, now: now).contains { if case .turnEnded = $0 { return true }; return false },
+                     "Cline task_completed closes the active turn")
+
+        // Windsurf log roots are included for Cline / Roo Code
+        let roots = AgentLogRoot.all(home: URL(fileURLWithPath: "/Users/me"), providers: [.cline])
+        suite.expect(roots.contains(where: { $0.url.path.contains("/Windsurf/User/globalStorage/saoudrizwan.claude-dev/tasks") })
+                     && roots.contains(where: { $0.url.path.contains("/Windsurf/User/globalStorage/rooveterinaryinc.roo-cline/tasks") }),
+                     "AgentLogRoot.all includes Windsurf roots for Cline and Roo Code")
+
+        // ClineReader.readAppended rejects symlinks (lstat), detects truncation/rollback and emits .reset,
+        // and falls back to file modification date when ts == 0
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("vorssaint-cline-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tmp) }
+        do {
+            let taskDir = tmp.appendingPathComponent("task-42", isDirectory: true)
+            try fm.createDirectory(at: taskDir, withIntermediateDirectories: true)
+            let realFile = taskDir.appendingPathComponent("ui_messages.json")
+            let msg1 = #"{"say":"api_req_started","ts":0,"text":"{\"tokensIn\":1000,\"tokensOut\":200,\"cost\":0.005,\"model\":\"custom-unlisted\"}"}"#
+            let msg2 = #"{"say":"api_req_started","ts":1790088010000,"text":"{\"tokensIn\":2000,\"tokensOut\":300,\"cost\":0.008,\"model\":\"custom-unlisted\"}"}"#
+            let twoMessages = "[\(msg1),\(msg2)]"
+            try Data(twoMessages.utf8).write(to: realFile)
+            let fixedModified = Date(timeIntervalSince1970: 1_790_000_000)
+            try fm.setAttributes([.modificationDate: fixedModified], ofItemAtPath: realFile.path)
+
+            // Symlink rejection
+            let symDir = tmp.appendingPathComponent("sym-task", isDirectory: true)
+            try fm.createDirectory(at: symDir, withIntermediateDirectories: true)
+            let symlinkFile = symDir.appendingPathComponent("ui_messages.json")
+            try fm.createSymbolicLink(at: symlinkFile, withDestinationURL: realFile)
+            let symCursor = AgentLogCursor(path: symlinkFile.path, provider: .cline)
+            var symLines: [Data] = []
+            ClineReader.readAppended(symCursor) { symLines.append($0) }
+            suite.expect(symLines.isEmpty, "ClineReader.readAppended rejects symlinked ui_messages.json via lstat")
+
+            // Initial read + ts==0 fallback to modified date
+            let cursor = AgentLogCursor(path: realFile.path, provider: .cline)
+            let store = AgentUsageStore()
+            ClineReader.readAppended(cursor) { data in
+                let entries = reader.parse(data, state: &cursor.state, now: now)
+                store.apply(entries, file: cursor.path, provider: .cline, tracksTurns: true,
+                            modified: cursor.modified, now: now)
+            }
+            suite.expect(store.records.count == 2
+                         && store.records.first.map { abs($0.date.timeIntervalSince1970 - fixedModified.timeIntervalSince1970) < 2 } == true,
+                         "ClineReader reads ui_messages.json and uses file modified date when ts == 0")
+
+            // Truncation / checkpoint rollback emits .reset and clears rolled-back record
+            let rolledBack = "[\(msg1)]"
+            try Data(rolledBack.utf8).write(to: realFile)
+            var sawReset = false
+            ClineReader.readAppended(cursor) { data in
+                let entries = reader.parse(data, state: &cursor.state, now: now)
+                if entries.contains(where: { if case .reset = $0 { return true }; return false }) {
+                    sawReset = true
+                }
+                store.apply(entries, file: cursor.path, provider: .cline, tracksTurns: true,
+                            modified: cursor.modified, now: now)
+            }
+            suite.expect(sawReset && store.records.count == 1,
+                         "ClineReader detects truncation/rollback, emits .reset and drops rolled-back records")
+        } catch {
+            suite.expect(false, "ClineReader filesystem test failed: \(error)")
+        }
     }
 }

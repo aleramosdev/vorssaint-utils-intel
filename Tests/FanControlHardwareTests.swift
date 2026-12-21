@@ -41,10 +41,14 @@ enum FanControlHardwareContract {
         var modelIdentifier: String?
         var values: [String: Double] = ["FNum": 2]
         var bytes: [String: [UInt8]] = [:]
+        var keySizes: [String: UInt32] = [:]
+        var keyLookups: [String] = []
+        var fullScans = 0
         var writes: [Write] = []
         var reads: [String: Int] = [:]
         var rejectWrite: ((Write) -> Bool)?
         var readValue: ((String, Int, Double?) -> Double?)?
+        var readBytesOverride: ((String, [UInt8]?) -> [UInt8]?)?
 
         init() {
             for index in 0..<2 {
@@ -71,12 +75,20 @@ enum FanControlHardwareContract {
         init?() { state = Self.current }
 
         func key(named name: String) -> Key? {
-            if state.bytes[name] != nil { return Key(name: name, dataSize: 1, dataType: "ui8 ") }
-            if state.values[name] != nil { return Key(name: name, dataSize: 4, dataType: "flt ") }
+            state.keyLookups.append(name)
+            if state.bytes[name] != nil {
+                let size = state.keySizes[name] ?? 1
+                return Key(name: name, dataSize: size, dataType: "ui8 ")
+            }
+            if state.values[name] != nil {
+                let size = state.keySizes[name] ?? 4
+                return Key(name: name, dataSize: size, dataType: "flt ")
+            }
             return nil
         }
         func keys(where filter: (String) -> Bool) -> [Key] {
-            state.values.keys.filter(filter).sorted().compactMap { key(named: $0) }
+            state.fullScans += 1
+            return state.values.keys.filter(filter).sorted().compactMap { key(named: $0) }
         }
         func readValue(_ key: Key) -> Double? {
             state.reads[key.name, default: 0] += 1
@@ -85,7 +97,12 @@ enum FanControlHardwareContract {
             }
             return state.values[key.name]
         }
-        func readBytes(_ key: Key) -> [UInt8]? { state.bytes[key.name] }
+        func readBytes(_ key: Key) -> [UInt8]? {
+            if let override = state.readBytesOverride {
+                return override(key.name, state.bytes[key.name])
+            }
+            return state.bytes[key.name]
+        }
         func writeValue(_ value: Double, to key: Key) throws {
             try record(Write(key: key.name, value: value))
             state.values[key.name] = value
@@ -440,5 +457,67 @@ enum FanControlHardwareContract {
                         && intelSample.readings.first { $0.source == .hottestGPU }?.celsius == 72
                         && !intelSample.gpuPoweredDown,
                      "Intel CPU and GPU SMC keys (TC0P, TCGC, TG0P) feed Fan Control temperature readings")
+
+        // MARK: - Battery Charge Limit SMC key discovery, mutual exclusion & verification
+
+        let (noBatteryKeys, noBatteryState) = fresh()
+        let unsupported = noBatteryKeys.applyBatteryChargeLimit(limitPercent: 80, inhibitCharging: true)
+        suite.expect(!unsupported.supported && !unsupported.succeeded && noBatteryState.fullScans == 0,
+                     "battery limit discovery uses O(1) key lookups without full SMC table scan")
+
+        // Reject keys whose dataSize != 1
+        let (wrongSize, wrongSizeState) = fresh()
+        wrongSizeState.bytes["BCLM"] = [100]
+        wrongSizeState.keySizes["BCLM"] = 2
+        suite.expect(!wrongSize.batteryChargeLimitStatus().supported,
+                     "battery limit keys with dataSize != 1 are rejected")
+
+        // Mutual exclusion: BCLM present -> write ONLY BCLM and clear residual CH0B/CH0C inhibit
+        let (bothKeys, bothState) = fresh()
+        bothState.bytes["BCLM"] = [100]
+        bothState.bytes["CH0B"] = [0x02] // residual inhibit
+        bothState.bytes["CH0C"] = [0x00]
+        let bclmApplied = bothKeys.applyBatteryChargeLimit(limitPercent: 80, inhibitCharging: true)
+        suite.expect(bclmApplied.supported && bclmApplied.succeeded
+                        && bclmApplied.usesDirectBCLM
+                        && bclmApplied.currentBCLM == 80
+                        && !bclmApplied.chargingInhibited
+                        && bothState.bytes["BCLM"] == [80]
+                        && bothState.bytes["CH0B"] == [0x00]
+                        && !bothState.writes.contains { $0.key == "CH0C" },
+                     "when BCLM is present, writes BCLM and clears residual CH0B/CH0C inhibit mutually exclusively")
+
+        // Cached discovery: subsequent calls perform no new key(named:) lookups
+        let lookupsBefore = bothState.keyLookups.count
+        _ = bothKeys.batteryChargeLimitStatus()
+        _ = bothKeys.applyBatteryChargeLimit(limitPercent: 85, inhibitCharging: false)
+        suite.expect(bothState.keyLookups.count == lookupsBefore && bothState.fullScans == 0,
+                     "discovered battery limit SMC keys are cached across status and apply calls")
+
+        // CH0B/CH0C only (Apple Silicon / no BCLM): requires ALL targeted keys to succeed
+        let (asPartial, asPartialState) = fresh()
+        asPartialState.bytes["CH0B"] = [0x00]
+        asPartialState.bytes["CH0C"] = [0x00]
+        asPartialState.rejectWrite = { $0.key == "CH0C" }
+        let partialResult = asPartial.applyBatteryChargeLimit(limitPercent: 80, inhibitCharging: true)
+        suite.expect(partialResult.supported && !partialResult.succeeded,
+                     "partial CH0B/CH0C write failure reports succeeded == false (requires all keys)")
+
+        asPartialState.rejectWrite = nil
+        let asSuccess = asPartial.applyBatteryChargeLimit(limitPercent: 80, inhibitCharging: true)
+        suite.expect(asSuccess.supported && asSuccess.succeeded
+                        && !asSuccess.usesDirectBCLM
+                        && asSuccess.chargingInhibited
+                        && asPartialState.bytes["CH0B"] == [0x02]
+                        && asPartialState.bytes["CH0C"] == [0x02],
+                     "CH0B+CH0C charge inhibit succeeds when all targeted keys write and verify")
+
+        // Readback mismatch fails closed
+        let (mismatch, mismatchState) = fresh()
+        mismatchState.bytes["BCLM"] = [100]
+        mismatchState.readBytesOverride = { key, _ in key == "BCLM" ? [100] : nil }
+        let mismatchResult = mismatch.applyBatteryChargeLimit(limitPercent: 80, inhibitCharging: false)
+        suite.expect(mismatchResult.supported && !mismatchResult.succeeded,
+                     "BCLM readback mismatch reports succeeded == false")
     }
 }

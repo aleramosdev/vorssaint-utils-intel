@@ -35,7 +35,32 @@ enum CleanerPolicy {
         "/Library/Developer/Xcode/iOS DeviceSupport",
         "/Library/Developer/Xcode/watchOS DeviceSupport",
         "/Library/Developer/Xcode/tvOS DeviceSupport",
+        "/Library/Developer/Xcode/visionOS DeviceSupport",
+        "/Library/Caches/org.swift.swiftpm",
+        "/Library/Caches/CocoaPods",
     ]
+
+    /// High-value developer artifacts (such as signed Xcode build archives)
+    /// that require manual review and are never pre-selected or placed in the
+    /// safe-to-clean section.
+    static let optionalDeveloperJunkPaths: [String] = [
+        "/Library/Developer/Xcode/Archives",
+    ]
+
+    /// Rebuildable GPU/code/web sub-caches inside browsers and Electron apps.
+    static let precheckBrowserCaches = true
+
+    /// Package manager download and build caches (MacPorts, Homebrew, npm, pip, Cargo, Go, Gradle).
+    static let precheckPackageManagers = true
+
+    /// Old installers in Downloads always wait unchecked for manual review.
+    static let precheckOldInstallers = false
+    static let oldInstallerAgeDays = 14
+    static let oldInstallerExtensions: Set<String> = ["dmg", "pkg", "iso", "xip"]
+
+    /// Large user files are review-only and never pre-selected.
+    static let precheckLargeFiles = false
+    static let largeFileThresholdBytes: Int64 = 100 * 1024 * 1024
 
     /// Device backups are the user's safety net: enormous, ancient, and the
     /// other classic tenant of "Other" storage, but never a machine's call
@@ -60,6 +85,7 @@ enum CleanerPolicy {
     /// loss, blank Settings panels, service sign outs, plugin licensing),
     /// each learned the hard way by the cleaners that came before.
     private static let hiddenCachePrefixes = [
+        "dev.aleramos.vorssaint-utils-intel",
         "com.vorssaint",
         "CloudKit", "com.apple.bird",
         "com.apple.coreaudio", "com.apple.audio.", "coreaudiod",

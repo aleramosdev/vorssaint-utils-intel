@@ -13,7 +13,7 @@ import ServiceManagement
 /// bundle id; and the only thing deleted is the app's own bundle, which is moved
 /// to the Trash (reversible). Nothing leaves the machine.
 enum SelfUninstall {
-    private static var bundleID: String { Bundle.main.bundleIdentifier ?? "com.vorssaint.utils" }
+    private static var bundleID: String { Bundle.main.bundleIdentifier ?? "dev.aleramos.vorssaint-utils-intel" }
 
     /// Resets every TCC permission the app holds, drops the login item and the
     /// optional closed-lid sudoers rule, and leaves the app in place. Calls back
@@ -169,11 +169,15 @@ enum SelfUninstall {
         AppSwitcher.shared.suspend()
         DockPreviewService.shared.stop()
         BrightnessService.shared.suspendInputTaps()
+        if AppFeature.displayStudio.isAvailable {
+            DisplayStudioService.shared.stop()
+        }
         AutoQuitService.shared.suspend()
         FinderCutPaste.shared.suspend()
         FinderRenameService.shared.suspend()
         FinderNewFileService.beginSystemTeardown()
         KeyboardDebounceService.shared.suspend()
+        TactileAudioService.shared.suspend()
         MouseClickDebounceService.shared.suspend()
         // Also takes the Super key mapping back out, synchronously, so the
         // key is never left remapped behind a tap that is about to die.
@@ -208,7 +212,8 @@ enum SelfUninstall {
     }
 
     private static func detachFanControl() -> Bool {
-        FanControlService.restoreAndUnregisterForRemoval()
+        guard BatteryChargeLimiterService.shared.restoreForRemoval() else { return false }
+        return FanControlService.restoreAndUnregisterForRemoval()
     }
 
     private static func detachLoginItem() {
@@ -270,8 +275,13 @@ enum SelfUninstall {
         let id = bundleID
         UserDefaults.standard.removePersistentDomain(forName: id)
         FinderNewFileExchange.removeSnapshot()
+        WidgetSnapshotExchange.removeSnapshot()
+        _ = Shell.run("/usr/bin/pluginkit", ["-e", "ignore", "-i", "\(id).widgets"])
+        UserDefaults.standard.removePersistentDomain(forName: "\(id).widgets")
         let home = NSHomeDirectory()
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Preferences/\(id).plist")
+        try? FileManager.default.removeItem(atPath: "\(home)/Library/Preferences/\(id).widgets.plist")
+        try? FileManager.default.removeItem(atPath: "\(home)/Library/Containers/\(id).widgets")
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Saved Application State/\(id).savedState")
         // Clipboard images and any other app-owned data live here.
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Application Support/\(id)")

@@ -36,9 +36,11 @@ def declaration(path, prefix, scope=None, *, closing="}"):
 
 
 def write(name, text):
+    # Strip #sourceLocation directives to avoid Swift 6.3 #fileID collision warnings across generated files.
+    cleaned = "\n".join(line for line in text.splitlines() if not line.startswith("#sourceLocation")) + "\n"
     path = OUTPUT / name
-    if not path.exists() or path.read_text() != text:
-        path.write_text(text)
+    if not path.exists() or path.read_text() != cleaned:
+        path.write_text(cleaned)
 
 
 def availability_declaration(path, prefix):
@@ -2832,13 +2834,14 @@ def main():
           + "enum UserDefaults { static let standard = Preferences()\n"
           + "final class Preferences { var includeOtherPlayers = false\n"
           + "func bool(forKey key: String) -> Bool { includeOtherPlayers } } }\n"
-          + "var wantsPlayback = false\nvar includeOtherPlayers = false\nvar awaitingPlayback = false\nvar restartCount = 0\nvar restartWork: DispatchWorkItem?\nvar launches = 0\n"
+          + "var wantsPlayback = false\nvar notchWantsPlayback = false\nvar consumers = Set<String>()\nvar includeOtherPlayers = false\nvar awaitingPlayback = false\nvar restartCount = 0\nvar restartWork: DispatchWorkItem?\nvar launches = 0\n"
           + "var selectedSourcePID: Int32?\nvar chosenSource: NotchPlaybackSource.Selection?\nvar restoringSource = false\n"
           + "var launchedAt: TimeInterval?\nvar uptime: TimeInterval = 0\nvar trackChange = NotchTrackChange()\n"
           + "func launch() { guard wantsPlayback, process == nil else { return }; launches += 1; process = Process(); input = Pipe(); commandWriter.start(); launchedAt = uptime; restoreSource() }\n"
           + "func disconnect() { endPlaybackGap(); generation = UUID(); commandWriter.stop(); process = nil; input = nil; playback = nil }\n"
           + declaration(music, "    func start()")
           + declaration(music, "    func stop()")
+          + declaration(music, "    private func stopInternal()").replace("private func", "func", 1)
           + declaration(music, "    private func connectionEnded()").replace("private func", "func", 1)
             .replace("ProcessInfo.processInfo.systemUptime", "uptime")
           + declaration(music, "    private func restoreSource()").replace("private func", "func", 1)
@@ -2932,6 +2935,20 @@ def main():
           + "var blue: [CGGammaValue] = [1]; var count: UInt32 = 1; var fingerprint: String }\n"
           + "var gammaBaselines: [CGDirectDisplayID: GammaTable] = [:]\n"
           + "var dimmedDisplays = Set<CGDirectDisplayID>()\n"
+          + "struct DisplayGammaCoordinator {\n"
+          + "static weak var owner: Service?\n"
+          + "static var shared: DisplayGammaCoordinator { DisplayGammaCoordinator() }\n"
+          + "func isSoftwareDimmed(_ id: CGDirectDisplayID, fingerprint: String) -> Bool {\n"
+          + "Self.owner?.dimmedDisplays.contains(id) == true\n}\n"
+          + "func restoreAllSoftwareDim() {\n"
+          + "guard let owner = Self.owner else { return }\n"
+          + "for (id, table) in owner.gammaBaselines where owner.dimmedDisplays.contains(id) && table.fingerprint == Service.displayFingerprint(id) {\n"
+          + "owner.CGSetDisplayTransferByTable(id, table.count, table.red, table.green, table.blue)\n"
+          + "}\n"
+          + "owner.gammaBaselines.removeAll()\n"
+          + "owner.dimmedDisplays.removeAll()\n"
+          + "}\n}\n"
+          + "init() { DisplayGammaCoordinator.owner = self }\n"
           + "var softwareSucceeds = true\nvar ddcSucceeds = true\nvar events: [String] = []\n"
           + "var forgottenWriteOnlyPaths: [String] = []\nvar refreshes = 0\n"
           + "static func displayFingerprint(_ id: CGDirectDisplayID) -> String { \"display-\\(id)\" }\n"

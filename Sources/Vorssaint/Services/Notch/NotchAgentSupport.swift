@@ -78,6 +78,12 @@ enum NotchAgentSupport {
         NotchSupport.isEnabled(in: defaults) && sectionShows(in: defaults)
     }
 
+    /// True when either the Dynamic Island AI Agents section is active or an
+    /// installed AI Usage desktop widget requires live agent usage telemetry.
+    static func isUsageTrackingNeeded(widgetActive: Bool, in defaults: UserDefaults = .standard) -> Bool {
+        isEnabled(in: defaults) || widgetActive
+    }
+
     /// The AI section is installed, switched on and shown, whether or not the
     /// island itself is.
     static func sectionShows(in defaults: UserDefaults = .standard) -> Bool {
@@ -108,6 +114,9 @@ enum NotchAgentSupport {
         case .opencode: return DefaultsKey.notchAgentsOpenCode
         case .copilot: return DefaultsKey.notchAgentsCopilot
         case .cursor: return DefaultsKey.notchAgentsCursor
+        case .antigravity: return DefaultsKey.notchAgentsAntigravity
+        case .geminiCLI: return DefaultsKey.notchAgentsGeminiCLI
+        case .cline: return DefaultsKey.notchAgentsCline
         }
     }
 

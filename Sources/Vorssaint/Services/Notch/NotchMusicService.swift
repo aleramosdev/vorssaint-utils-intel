@@ -62,6 +62,8 @@ final class NotchMusicService: ObservableObject {
     private var input: Pipe?
     private var generation = UUID()
     private var wantsPlayback = false
+    private var notchWantsPlayback = false
+    private var consumers = Set<String>()
     private var includeOtherPlayers = false
     private var restartCount = 0
     private var restartWork: DispatchWorkItem?
@@ -93,22 +95,54 @@ final class NotchMusicService: ObservableObject {
 
     private static var adapter: [String]? {
         guard let script = Bundle.main.url(forResource: "now-playing", withExtension: "pl"),
-              let library = Bundle.main.privateFrameworksURL?.appendingPathComponent("libVorssaintNowPlaying.dylib"),
+              let library = Bundle.main.privateFrameworksURL?.appendingPathComponent("libVorssaintUtilsIntelNowPlaying.dylib"),
               FileManager.default.fileExists(atPath: library.path) else { return nil }
         return [script.path, library.path]
     }
 
+    func addConsumer(_ id: String) {
+        let apply = {
+            self.consumers.insert(id)
+            self.syncConsumerPlayback()
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
+    func removeConsumer(_ id: String) {
+        let apply = {
+            self.consumers.remove(id)
+            self.syncConsumerPlayback()
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
     func start() {
+        notchWantsPlayback = true
         let includeOtherPlayers = UserDefaults.standard.bool(forKey: DefaultsKey.notchIncludeOtherPlayers)
         if wantsPlayback {
             guard self.includeOtherPlayers != includeOtherPlayers else { return }
-            stop()
+            stopInternal()
         }
         self.includeOtherPlayers = includeOtherPlayers
         wantsPlayback = true
         awaitingPlayback = true
         restartCount = 0
         launch()
+    }
+
+    private func syncConsumerPlayback() {
+        let shouldRun = notchWantsPlayback || !consumers.isEmpty
+        if shouldRun {
+            if !wantsPlayback {
+                includeOtherPlayers = UserDefaults.standard.bool(forKey: DefaultsKey.notchIncludeOtherPlayers)
+                wantsPlayback = true
+                awaitingPlayback = true
+                restartCount = 0
+                launch()
+            }
+        } else if wantsPlayback {
+            stopInternal()
+        }
     }
 
     private func launch() {
@@ -374,6 +408,12 @@ final class NotchMusicService: ObservableObject {
     }
 
     func stop() {
+        notchWantsPlayback = false
+        guard consumers.isEmpty else { return }
+        stopInternal()
+    }
+
+    private func stopInternal() {
         wantsPlayback = false
         awaitingPlayback = false
         restartWork?.cancel()

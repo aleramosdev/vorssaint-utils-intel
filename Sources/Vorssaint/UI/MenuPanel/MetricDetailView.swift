@@ -441,7 +441,14 @@ struct MetricDetailView: View {
                                 wrapsValue: true))
             } else {
                 for device in PeripheralBatterySupport.sorted(snapshot.peripheralBatteries).prefix(5) {
-                    rows.append(row(device.name, "\(device.percent)%"))
+                    let parts = device.components.isEmpty
+                        ? ""
+                        : " (" + device.components.map { "\($0.label) \($0.percent)%" }.joined(separator: " · ") + ")"
+                    rows.append(row(id: device.id,
+                                    device.name,
+                                    "\(device.percent)%\(parts)",
+                                    symbolName: NotchAccessorySupport.symbol(for: device.kind, name: device.name),
+                                    isCharging: device.isCharging))
                 }
             }
             return rows
@@ -621,12 +628,19 @@ struct MetricDetailView: View {
                 if row.showsPressure, case .memory = kind {
                     PressureIndicator(pressure: monitor.snapshot.memoryPressure)
                 } else {
-                    Text(row.value)
-                        .font(.system(size: 11, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    HStack(spacing: 4) {
+                        if row.isCharging {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(PanelMetricColor.green(for: colorScheme))
+                        }
+                        Text(row.value)
+                            .font(.system(size: 11, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
             }
         }
@@ -637,13 +651,15 @@ struct MetricDetailView: View {
                      _ value: String,
                      showsPressure: Bool = false,
                      wrapsValue: Bool = false,
-                     symbolName: String? = nil) -> MetricDetailRow {
+                     symbolName: String? = nil,
+                     isCharging: Bool = false) -> MetricDetailRow {
         MetricDetailRow(id: id ?? title,
                         title: title,
                         value: value,
                         showsPressure: showsPressure,
                         wrapsValue: wrapsValue,
-                        symbolName: symbolName)
+                        symbolName: symbolName,
+                        isCharging: isCharging)
     }
 
     private func refreshProcessRows(force: Bool, delay: TimeInterval = 0) {
@@ -818,4 +834,5 @@ private struct MetricDetailRow: Identifiable {
     var showsPressure = false
     var wrapsValue = false
     var symbolName: String?
+    var isCharging = false
 }

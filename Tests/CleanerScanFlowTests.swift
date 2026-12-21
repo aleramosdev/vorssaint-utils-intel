@@ -36,6 +36,7 @@ enum CleanerScanFlowTests {
         var phase: Phase = .idle
         var items: [Item] = []
         var scanningCategory: CleanerSupport.Category?
+        var scanProfile: CleanerScanProfile = .deep
         var scanToken = UUID()
         var scanCancellation: CleanerSupport.ScanCancellation?
         static var scanned: [CleanerSupport.Category] = []
@@ -95,11 +96,29 @@ enum CleanerScanFlowTests {
             }
             return record(.logs)
         }
-        static func scanDeveloperJunk() -> [Item] { record(.developer) }
+        static func isMacPortsBusy() -> Bool { false }
+        static func scanDeveloperJunk(excluding: Set<String> = [],
+                                      cancellation: CleanerSupport.ScanCancellation? = nil) -> [Item] {
+            record(.developer)
+        }
         static func scanTrash() -> [Item] { record(.trash) }
         static func scanDeviceBackups() -> [Item] { record(.deviceBackups) }
         static func screenshotSearch() -> (folders: [URL], days: Int)? { ([], 30) }
         static func scanScreenshots(in folders: [URL], days: Int) -> [Item] { record(.screenshots) }
+        static func scanBrowserCaches(attended: Bool,
+                                      cancellation: CleanerSupport.ScanCancellation) -> [Item] {
+            record(.browserCaches)
+        }
+        static func scanPackageManagers(attended: Bool,
+                                        excluding: Set<String>,
+                                        macPortsBusy: Bool,
+                                        cancellation: CleanerSupport.ScanCancellation) -> [Item] {
+            record(.packageManagers)
+        }
+        static func scanOldInstallers(cancellation: CleanerSupport.ScanCancellation) -> [Item] {
+            record(.oldInstallers)
+        }
+        static func scanLargeFiles(cancellation: CleanerSupport.ScanCancellation) -> [Item] { record(.largeFiles) }
     }
 
     static func scanFixture(installedApps: Set<String>, attended: Bool = false) -> [Item] {
@@ -212,9 +231,112 @@ enum CleanerScanFlowTests {
                      "Finder receives only the still-unowned preference after consent, leaving the login item in place")
     }
 
+    private static func checkDeepCleanerSafetyAndNoOverlap(_ suite: TestSuite) throws {
+        let fm = FileManager.default
+        let sandbox = fm.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("vorssaint-deep-safety-\(UUID().uuidString)", isDirectory: true)
+        let home = sandbox.appendingPathComponent("user", isDirectory: true)
+        CleanerEligibilityTests.fixtureRoot = home
+        defer {
+            CleanerEligibilityTests.fixtureRoot = nil
+            try? fm.removeItem(at: sandbox)
+        }
+
+        // 1. Browser cache root allowlist in JunkCleaner.mayRemove()
+        let chromeGPU = home.appendingPathComponent("Library/Application Support/Google/Chrome/Default/GPUCache", isDirectory: true)
+        let chromeCookies = home.appendingPathComponent("Library/Application Support/Google/Chrome/Default/Cookies", isDirectory: true)
+        let randomAppGPU = home.appendingPathComponent("Library/Application Support/RandomApp/GPUCache", isDirectory: true)
+        let vscodeDir = home.appendingPathComponent("Library/Application Support/Code", isDirectory: true)
+        let vscodeFileCache = vscodeDir.appendingPathComponent("GPUCache")
+        let firefoxCache2 = home.appendingPathComponent("Library/Caches/Firefox/Profiles/abc.default/cache2", isDirectory: true)
+        let symlinkedAppRoot = home.appendingPathComponent("Library/Application Support/Slack", isDirectory: true)
+        let externalTarget = sandbox.appendingPathComponent("external-slack", isDirectory: true)
+        try fm.createDirectory(at: chromeGPU, withIntermediateDirectories: true)
+        try fm.createDirectory(at: chromeCookies, withIntermediateDirectories: true)
+        try fm.createDirectory(at: randomAppGPU, withIntermediateDirectories: true)
+        try fm.createDirectory(at: vscodeDir, withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: vscodeFileCache)
+        try fm.createDirectory(at: firefoxCache2, withIntermediateDirectories: true)
+        try fm.createDirectory(at: externalTarget.appendingPathComponent("GPUCache", isDirectory: true),
+                               withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: symlinkedAppRoot, withDestinationURL: externalTarget)
+
+        suite.expect(CleanerEligibilityTests.canRemove(Item(url: chromeGPU, category: .browserCaches, detail: "Chrome")),
+                     "mayRemove accepts a real Chrome Default/GPUCache directory")
+        suite.expect(CleanerEligibilityTests.canRemove(Item(url: firefoxCache2, category: .browserCaches, detail: "Firefox")),
+                     "mayRemove accepts a real Firefox profile cache2 directory")
+        suite.expect(!CleanerEligibilityTests.canRemove(Item(url: randomAppGPU, category: .browserCaches, detail: "Random")),
+                     "mayRemove rejects GPUCache inside an arbitrary unapproved Application Support folder")
+        suite.expect(!CleanerEligibilityTests.canRemove(Item(url: chromeCookies, category: .browserCaches, detail: "Cookies")),
+                     "mayRemove rejects Cookies inside a Chrome profile")
+        suite.expect(!CleanerEligibilityTests.canRemove(Item(url: vscodeFileCache, category: .browserCaches, detail: "File")),
+                     "mayRemove rejects a regular file masquerading as a browser subcache directory")
+        suite.expect(!CleanerEligibilityTests.canRemove(
+            Item(url: symlinkedAppRoot.appendingPathComponent("GPUCache"), category: .browserCaches, detail: "Symlink")),
+                     "mayRemove rejects browser caches traversed through a symlinked ancestor")
+
+        // 2. Old installers must be regular files (not directories named *.dmg)
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let realDMG = downloads.appendingPathComponent("OldApp.dmg")
+        let fakeDMGDir = downloads.appendingPathComponent("Folder.dmg", isDirectory: true)
+        try Data(repeating: 1, count: 4096).write(to: realDMG)
+        try fm.createDirectory(at: fakeDMGDir, withIntermediateDirectories: true)
+        suite.expect(CleanerEligibilityTests.canRemove(Item(url: realDMG, category: .oldInstallers, detail: "Old")),
+                     "mayRemove admits a regular .dmg file in Downloads")
+        suite.expect(!CleanerEligibilityTests.canRemove(Item(url: fakeDMGDir, category: .oldInstallers, detail: "Dir")),
+                     "mayRemove rejects a directory named .dmg in Downloads")
+
+        // 3. Zero overlap across developer, browserCaches, packageManagers, and generic caches
+        let caches = home.appendingPathComponent("Library/Caches", isDirectory: true)
+        let specializedDirs = [
+            "org.swift.swiftpm",
+            "CocoaPods",
+            "Homebrew",
+            "pnpm",
+            "Yarn",
+            "com.vendor.regular",
+        ]
+        for name in specializedDirs {
+            let dir = caches.appendingPathComponent(name, isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data(repeating: 9, count: 4096).write(to: dir.appendingPathComponent("blob"))
+        }
+        try Data(repeating: 9, count: 4096).write(to: firefoxCache2.appendingPathComponent("entry"))
+
+        var claimed = Set<String>()
+        let devURLs = CleanerPolicy.developerJunkPaths
+            .map { URL(fileURLWithPath: home.path + $0).standardizedFileURL }
+            .filter { fm.fileExists(atPath: $0.path) }
+        claimed.formUnion(devURLs.map(\.path))
+        let browserEntries = CleanerDeepScanners.scanBrowserCaches(home: home.path, attended: true, runningBundleIDs: []) { _ in 4096 }
+        claimed.formUnion(CleanerDeepScanners.claimedCachePaths(from: browserEntries.map(\.url), home: home.path))
+        let pkgEntries = CleanerDeepScanners.scanPackageManagers(home: home.path, excluding: claimed, attended: true, includeSystemTargets: false) { _ in 4096 }
+        claimed.formUnion(pkgEntries.map { $0.url.standardizedFileURL.path })
+        let genericCaches = CleanerEligibilityTests.scanCaches(excluding: claimed, audioPluginIDs: [])
+
+        let devPaths = Set(devURLs.map(\.path))
+        let browserPaths = Set(browserEntries.map { $0.url.standardizedFileURL.path })
+        let pkgPaths = Set(pkgEntries.map { $0.url.standardizedFileURL.path })
+        let cachePaths = Set(genericCaches.map { $0.url.standardizedFileURL.path })
+
+        suite.expect(devPaths.isDisjoint(with: cachePaths)
+                     && browserPaths.isDisjoint(with: cachePaths)
+                     && pkgPaths.isDisjoint(with: cachePaths)
+                     && devPaths.isDisjoint(with: pkgPaths),
+                     "developer, browserCaches, packageManagers and generic caches have zero overlapping paths")
+        suite.expect(genericCaches.map(\.detail) == ["com.vendor.regular"],
+                     "generic caches skip org.swift.swiftpm, CocoaPods, Homebrew, pnpm, Yarn and Firefox once claimed")
+        suite.expect(pkgEntries.map(\.detail).sorted() == ["Homebrew", "Yarn", "pnpm"],
+                     "package managers claim Homebrew, pnpm and Yarn under ~/Library/Caches")
+    }
+
     static func run(_ suite: TestSuite) {
         let cleaner = Scanner.shared
-        let all = CleanerSupport.Category.allCases
+        let expectedOrder: [CleanerSupport.Category] = [
+            .leftovers, .loginItems, .developer, .browserCaches, .packageManagers,
+            .caches, .logs, .trash, .deviceBackups, .screenshots, .oldInstallers, .largeFiles,
+        ]
         defer {
             Queue.pending = []
             Scanner.onScan = nil
@@ -224,8 +346,8 @@ enum CleanerScanFlowTests {
 
         cleaner.scan(attended: true)
         Queue.drain()
-        suite.expect(Scanner.scanned == all && cleaner.phase == .results && cleaner.items.count == all.count,
-                     "an uninterrupted scan visits every category and delivers its results")
+        suite.expect(Scanner.scanned == expectedOrder && cleaner.phase == .results && cleaner.items.count == expectedOrder.count,
+                     "an uninterrupted scan visits every category in specialized-first order and delivers its results")
 
         cleaner.reset()
         Scanner.scanned = []
@@ -240,7 +362,7 @@ enum CleanerScanFlowTests {
         cleaner.scan(attended: true)
         Queue.drain()
         Scanner.onScan = nil
-        suite.expect(Scanner.scanned == [.leftovers, .loginItems, .caches]
+        suite.expect(Scanner.scanned == [.leftovers, .loginItems, .developer, .browserCaches, .packageManagers, .caches]
                      && cleaner.phase == .idle && cleaner.items.isEmpty,
                      "canceling mid-scan stops at the next category and delivers nothing")
 
@@ -249,18 +371,20 @@ enum CleanerScanFlowTests {
         cleaner.reset()
         cleaner.scan(attended: true)
         Queue.drain()
-        suite.expect(Scanner.scanned == all && cleaner.phase == .results && cleaner.items.count == all.count,
+        suite.expect(Scanner.scanned == expectedOrder && cleaner.phase == .results && cleaner.items.count == expectedOrder.count,
                      "a scan started right after a cancel runs alone, without the canceled one")
 
         cleaner.reset()
         Scanner.scanned = []
         cleaner.scan(attended: false)
         Queue.drain()
-        suite.expect(Scanner.scanned == all.filter { $0 != .screenshots } && cleaner.phase == .results,
-                     "an unattended scan never reads the screenshot folders")
+        suite.expect(Scanner.scanned == expectedOrder.filter { $0 != .screenshots && $0 != .oldInstallers && $0 != .largeFiles }
+                     && cleaner.phase == .results,
+                     "an unattended scan never reads personal folders for screenshots, old installers or large files")
 
         do {
             try checkCleanupInventories(suite)
+            try checkDeepCleanerSafetyAndNoOverlap(suite)
         } catch {
             suite.expect(false, "cleanup inventory fixture failed: \(error)")
         }

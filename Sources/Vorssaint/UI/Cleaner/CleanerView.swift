@@ -166,27 +166,32 @@ struct CleanerView: View {
     /// How the raw finds are presented: safe groups first, fully selected;
     /// judgment calls under optional, unchecked and collapsed.
     private enum DisplayGroup: Int, CaseIterable, Identifiable {
-        case loginItems, safeCaches, logs, developer
-        case leftovers, otherCaches, deviceBackups, screenshots, trash
+        case loginItems, safeCaches, browserCaches, packageManagers, logs, developer
+        case leftovers, otherCaches, optionalDeveloper, deviceBackups, screenshots, oldInstallers, largeFiles, trash
 
         var id: Int { rawValue }
 
         var isSafe: Bool {
             switch self {
-            case .loginItems, .safeCaches, .logs, .developer: return true
-            case .leftovers, .otherCaches, .deviceBackups, .screenshots, .trash: return false
+            case .loginItems, .safeCaches, .browserCaches, .packageManagers, .logs, .developer: return true
+            case .leftovers, .otherCaches, .optionalDeveloper, .deviceBackups, .screenshots, .oldInstallers, .largeFiles, .trash: return false
             }
         }
 
         var categories: [CleanerSupport.Category] {
             switch self {
             case .loginItems: return [.loginItems]
-            case .safeCaches, .otherCaches: return [.caches]
+            case .safeCaches: return [.caches]
+            case .otherCaches: return [.caches, .browserCaches, .packageManagers]
+            case .browserCaches: return [.browserCaches]
+            case .packageManagers: return [.packageManagers]
             case .logs: return [.logs]
-            case .developer: return [.developer]
+            case .developer, .optionalDeveloper: return [.developer]
             case .leftovers: return [.leftovers]
             case .deviceBackups: return [.deviceBackups]
             case .screenshots: return [.screenshots]
+            case .oldInstallers: return [.oldInstallers]
+            case .largeFiles: return [.largeFiles]
             case .trash: return [.trash]
             }
         }
@@ -195,12 +200,17 @@ struct CleanerView: View {
             switch self {
             case .loginItems: return "power"
             case .safeCaches: return "archivebox"
+            case .browserCaches: return "globe"
+            case .packageManagers: return "shippingbox"
             case .logs: return "doc.text"
             case .developer: return "hammer"
+            case .optionalDeveloper: return "archivebox"
             case .leftovers: return "puzzlepiece"
             case .otherCaches: return "internaldrive"
             case .deviceBackups: return "iphone"
             case .screenshots: return "camera.viewfinder"
+            case .oldInstallers: return "opticaldisc"
+            case .largeFiles: return "externaldrive.badge.timemachine"
             case .trash: return "trash"
             }
         }
@@ -209,37 +219,56 @@ struct CleanerView: View {
     private func items(for group: DisplayGroup) -> [JunkCleaner.Item] {
         switch group {
         case .safeCaches: return cleaner.items.filter { $0.category == .caches && $0.recommended }
-        case .otherCaches: return cleaner.items.filter { $0.category == .caches && !$0.recommended }
+        case .browserCaches: return cleaner.items.filter { $0.category == .browserCaches && $0.recommended }
+        case .packageManagers: return cleaner.items.filter { $0.category == .packageManagers && $0.recommended }
+        case .developer: return cleaner.items.filter { $0.category == .developer && $0.recommended }
+        case .optionalDeveloper: return cleaner.items.filter { $0.category == .developer && !$0.recommended }
+        case .otherCaches:
+            return cleaner.items.filter {
+                ($0.category == .caches || $0.category == .browserCaches || $0.category == .packageManagers)
+                    && !$0.recommended
+            }
         default: return cleaner.items.filter { group.categories.contains($0.category) }
         }
     }
 
     private func title(for group: DisplayGroup) -> String {
+        let deep = FeatureStrings.cleanerDeep(l10n.language)
         switch group {
         case .loginItems: return l10n.s.cleanerCatLoginItems
         case .safeCaches: return l10n.s.cleanerCatCaches
+        case .browserCaches: return deep.browserCachesTitle
+        case .packageManagers: return deep.packageManagersTitle
         case .logs: return l10n.s.cleanerCatLogs
         case .developer: return l10n.s.cleanerCatDeveloper
+        case .optionalDeveloper: return "Xcode Archives"
         case .leftovers: return l10n.s.cleanerCatLeftovers
         case .otherCaches: return l10n.s.cleanerCatOtherCaches
         case .deviceBackups: return l10n.s.cleanerCatDeviceBackups
         case .screenshots: return l10n.s.cleanerCatScreenshots
+        case .oldInstallers: return deep.oldInstallersTitle
+        case .largeFiles: return deep.largeFilesTitle
         case .trash: return l10n.s.cleanerCatTrash
         }
     }
 
     private func caption(for group: DisplayGroup) -> String {
+        let deep = FeatureStrings.cleanerDeep(l10n.language)
         switch group {
         case .loginItems: return l10n.s.cleanerLoginItemsCaption
         case .safeCaches: return l10n.s.cleanerCachesCaption
+        case .browserCaches: return deep.browserCachesCaption
+        case .packageManagers: return deep.packageManagersCaption
         case .logs: return l10n.s.cleanerLogsCaption
-        case .developer: return l10n.s.cleanerDeveloperCaption
+        case .developer, .optionalDeveloper: return l10n.s.cleanerDeveloperCaption
         case .leftovers: return l10n.s.cleanerLeftoversCaption
         case .otherCaches: return l10n.s.cleanerOtherCachesCaption
         case .deviceBackups: return l10n.s.cleanerDeviceBackupsCaption
         case .screenshots:
             return String(format: l10n.s.cleanerScreenshotsCaptionFormat,
                           CleanerPolicy.sanitizedScreenshotAgeDays(screenshotAgeDays))
+        case .oldInstallers: return deep.oldInstallersCaption
+        case .largeFiles: return deep.largeFilesCaption
         case .trash: return l10n.s.cleanerTrashNote
         }
     }
@@ -261,6 +290,10 @@ struct CleanerView: View {
             Button(l10n.s.cleanerScan) { cleaner.scan(attended: true) }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)
+            scanProfilePicker
+            if let summary = cleaner.storageSummary {
+                apfsStorageCard(summary)
+            }
             scheduleCard
             screenshotsCard
             if !compact, !whatsAppEnabled { whatsAppOptInCard }
@@ -275,6 +308,49 @@ struct CleanerView: View {
         }
         .padding(compact ? 14 : 28)
         .frame(maxWidth: .infinity)
+        .onAppear { cleaner.refreshStorageSummary() }
+    }
+
+    private var scanProfilePicker: some View {
+        let deep = FeatureStrings.cleanerDeep(l10n.language)
+        return Picker("", selection: $cleaner.scanProfile) {
+            Text(deep.profileQuick).tag(CleanerScanProfile.quick)
+            Text(deep.profileDeveloper).tag(CleanerScanProfile.developer)
+            Text(deep.profileDeep).tag(CleanerScanProfile.deep)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: compact ? 280 : 320)
+    }
+
+    private func apfsStorageCard(_ summary: APFSStorageSummary) -> some View {
+        let deep = FeatureStrings.cleanerDeep(l10n.language)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "internaldrive").foregroundStyle(.secondary)
+                Text(deep.diskSummaryTitle)
+                    .font(.system(size: 12, weight: .medium))
+                Spacer()
+                Text(String(format: deep.diskAvailableFormat, Self.byteString(summary.availableBytes)))
+                    .font(.caption.weight(.medium))
+                    .monospacedDigit()
+            }
+            HStack(spacing: 10) {
+                if summary.purgeableBytes > 100 * 1024 * 1024 {
+                    Text(String(format: deep.diskPurgeableFormat, Self.byteString(summary.purgeableBytes)))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if summary.localSnapshotCount > 0 {
+                    Text(String(format: deep.diskSnapshotsFormat, summary.localSnapshotCount))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: 380, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
     }
 
     // MARK: Forgotten screenshots

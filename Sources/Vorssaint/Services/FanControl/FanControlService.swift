@@ -71,7 +71,7 @@ final class FanControlService: ObservableObject {
     }
 
     private static var helperVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "VorssaintFanControlHelperVersion") as? String
+        Bundle.main.object(forInfoDictionaryKey: "VorssaintIntelFanControlHelperVersion") as? String
             ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
             ?? AppInfo.version
     }
@@ -88,7 +88,8 @@ final class FanControlService: ObservableObject {
 
     static func recoverIfNeeded() {
         if UserDefaults.standard.bool(forKey: DefaultsKey.fanControlUnregisterPending) {
-            if !AppFeature.fanControl.isAvailable {
+            if !AppFeature.fanControl.isAvailable
+                && !UserDefaults.standard.bool(forKey: DefaultsKey.batteryChargeLimitEnabled) {
                 shared.checkingUnregister = true
                 if UserDefaults.standard.bool(forKey: DefaultsKey.fanControlRecoveryNeeded), shared.interruptedStop == nil {
                     shared.observeFailedHandoff(nil)
@@ -114,11 +115,13 @@ final class FanControlService: ObservableObject {
 
     func syncWithPreferences() {
         let available = AppFeature.fanControl.isAvailable
-        if available, UserDefaults.standard.bool(forKey: DefaultsKey.fanControlUnregisterPending) {
+        let batteryLimiterActive = UserDefaults.standard.bool(forKey: DefaultsKey.batteryChargeLimitEnabled)
+        if (available || batteryLimiterActive),
+           UserDefaults.standard.bool(forKey: DefaultsKey.fanControlUnregisterPending) {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlUnregisterPending)
             if checkingUnregister {
                 cancelUnregisterCheck()
-                return
+                if available { return }
             }
         }
         if awaitingSystemControl || checkingUnregister { startTimerIfNeeded(); return }
@@ -128,6 +131,16 @@ final class FanControlService: ObservableObject {
         activeConfiguration = nil
         UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlResumeConfiguration)
         cancelResumeRetry()
+        if batteryLimiterActive {
+            // Keep the shared privileged helper registered while Battery Charge Limiter is enabled,
+            // while still restoring automatic fan control if a fan session is active.
+            if hadActiveControl || requestInFlight == .apply {
+                restoreAutomatic(supersedingCurrentRequest: true)
+            } else {
+                stopIdleWorkIfPossible()
+            }
+            return
+        }
         restoreThenUnregister()
     }
 
@@ -352,7 +365,8 @@ final class FanControlService: ObservableObject {
     private func finishSystemHandoff() {
         awaitingSystemControl = false
         UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlRecoveryNeeded)
-        if !AppFeature.fanControl.isAvailable {
+        if !AppFeature.fanControl.isAvailable
+            && !UserDefaults.standard.bool(forKey: DefaultsKey.batteryChargeLimitEnabled) {
             // Releasing our session does not reserve the idle daemon for removal.
             restoreThenUnregister()
             return
@@ -639,7 +653,9 @@ final class FanControlService: ObservableObject {
         let generation = beginRequest()
         send { proxy, reply in proxy.status(withReply: reply) } completion: { response in
             guard self.finishRequest(generation, response: response) else { return }
-            if !AppFeature.fanControl.isAvailable || self.checkingUnregister {
+            let unregisterAllowed = !AppFeature.fanControl.isAvailable
+                && !UserDefaults.standard.bool(forKey: DefaultsKey.batteryChargeLimitEnabled)
+            if unregisterAllowed || self.checkingUnregister {
                 if self.hadActiveControl { self.restoreThenUnregister() }
                 else { self.checkUnregisterStatus(response) }
                 return
@@ -854,7 +870,8 @@ final class FanControlService: ObservableObject {
                     UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlHelperVersion)
                 }
                 self.refreshAccessState()
-                guard AppFeature.fanControl.isAvailable else {
+                guard AppFeature.fanControl.isAvailable
+                        || UserDefaults.standard.bool(forKey: DefaultsKey.batteryChargeLimitEnabled) else {
                     self.restoreThenUnregister()
                     return
                 }
@@ -927,6 +944,16 @@ final class FanControlService: ObservableObject {
     }
 
     private func restoreThenUnregister() {
+        guard !UserDefaults.standard.bool(forKey: DefaultsKey.batteryChargeLimitEnabled) else {
+            UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlUnregisterPending)
+            if checkingUnregister { cancelUnregisterCheck() }
+            if hadActiveControl || requestInFlight == .apply {
+                restoreAutomatic(supersedingCurrentRequest: true)
+            } else {
+                stopIdleWorkIfPossible()
+            }
+            return
+        }
         UserDefaults.standard.set(true, forKey: DefaultsKey.fanControlUnregisterPending)
         guard requestInFlight != .replaceRegistration else { return }
         refreshAccessState()
@@ -1025,6 +1052,7 @@ final class FanControlService: ObservableObject {
 
     private func finishUnregisterCheck(reserved: Bool, controlConfirmed: Bool = true) {
         let disabled = !AppFeature.fanControl.isAvailable
+            && !UserDefaults.standard.bool(forKey: DefaultsKey.batteryChargeLimitEnabled)
         if controlConfirmed {
             awaitingSystemControl = false
             UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlRecoveryNeeded)
@@ -1083,10 +1111,14 @@ final class FanControlService: ObservableObject {
             guard requestInFlight == nil, tickCount.isMultiple(of: recoveryPollInterval) else { return }
             refreshAccessState()
             if accessState == .enabled { requestStatus() }
-            else if accessState == .notRegistered, !AppFeature.fanControl.isAvailable {
+            else if accessState == .notRegistered,
+                    !AppFeature.fanControl.isAvailable,
+                    !UserDefaults.standard.bool(forKey: DefaultsKey.batteryChargeLimitEnabled) {
                 UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlHelperVersion)
                 finishUnregisterCheck(reserved: false, controlConfirmed: false)
-            } else if !checkingUnregister, !AppFeature.fanControl.isAvailable,
+            } else if !checkingUnregister,
+                      !AppFeature.fanControl.isAvailable,
+                      !UserDefaults.standard.bool(forKey: DefaultsKey.batteryChargeLimitEnabled),
                       !UserDefaults.standard.bool(forKey: DefaultsKey.fanControlRecoveryNeeded) {
                 finishUnregisterCheck(reserved: false, controlConfirmed: false)
             }

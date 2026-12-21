@@ -121,6 +121,7 @@ final class CleaningModeManager: ObservableObject {
         // the cleaning overlay.
         MouseButtonShortcutService.shared.suspend()
         RadialMenuService.shared.suspend()
+        TactileAudioService.shared.suspend()
         unlock.reset()
         unlockProgress = 0
         isActive = true
@@ -203,6 +204,7 @@ final class CleaningModeManager: ObservableObject {
         MouseNavigationService.shared.syncWithPreferences()
         MouseButtonShortcutService.shared.syncWithPreferences()
         RadialMenuService.shared.syncWithPreferences()
+        TactileAudioService.shared.syncWithPreferences()
     }
 
     // MARK: - Event tap

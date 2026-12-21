@@ -9,6 +9,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import ImageIO
+import Security
 import VMStatisticsCompat
 
 enum UpdateFeatureTests {
@@ -1074,9 +1075,13 @@ enum UpdateFeatureTests {
         let fdHolder = fdRoot.appendingPathComponent("holder")
         let fdReport = fdRoot.appendingPathComponent("report")
         // Opened WITHOUT O_CLOEXEC, the way a plain open() anywhere in the app
-        // leaves it — that is the descriptor that must not travel.
-        let holderDescriptor = open(fdHolder.path, O_RDWR | O_CREAT | O_TRUNC, 0o644)
-        suite.expect(holderDescriptor >= 3, "fd probe holds a descriptor above stdio")
+        // leaves it — that is the descriptor that must not travel. Move it to
+        // >= 20 via F_DUPFD (still without O_CLOEXEC) so it never lands on fd 10,
+        // which macOS /bin/sh uses internally to save stderr during `{ ... } 2>/dev/null`.
+        let rawDescriptor = open(fdHolder.path, O_RDWR | O_CREAT | O_TRUNC, 0o644)
+        let holderDescriptor = rawDescriptor >= 0 ? fcntl(rawDescriptor, F_DUPFD, 20) : -1
+        if rawDescriptor >= 0 { close(rawDescriptor) }
+        suite.expect(holderDescriptor >= 20, "fd probe holds a descriptor above stdio")
         do {
             let probe = "{ /bin/echo leaked >&\(holderDescriptor); } 2>/dev/null; INHERITED=$?; "
                 + "{ /bin/echo stdio; } 2>/dev/null; STDIO=$?; "
@@ -1173,6 +1178,38 @@ enum UpdateFeatureTests {
                "update media rejects content that does not match its pinned digest")
         suite.expect(!UpdateServiceSupport.sha256Matches(Data("abc".utf8), expectedHex: "invalid"),
                "update media rejects a malformed pinned digest")
+        suite.expect(UpdateServiceSupport.parseSHA256File("\(knownDigest)  Vorssaint-3.9.1.dmg\n") == knownDigest,
+               "parses standard shasum sidecar lines")
+        suite.expect(UpdateServiceSupport.parseSHA256File(knownDigest.uppercased()) == knownDigest,
+               "normalizes uppercase SHA-256 sidecar digests")
+        suite.expect(UpdateServiceSupport.parseSHA256File("not-a-hash  file.dmg") == nil,
+               "rejects malformed SHA-256 sidecar digests")
+
+        // Phase 1: Zero-reset local signing preservation contracts
+        suite.expect(installerScript.contains("fail-sha256") && installerScript.contains("EXPECTED_SHA256"),
+               "installer script verifies optional SHA-256 digest before mounting")
+        suite.expect(installerScript.contains("stabilize_local_signature")
+               && installerScript.contains("Vorssaint Utils Intel Signing")
+               && installerScript.contains("IS_DEVELOPER_ID"),
+               "installer script preserves Developer ID signatures and stabilizes community ad-hoc updates locally")
+        suite.expect(installerScript.contains("Contents/PlugIns/\"*.appex"),
+               "installer local re-signing covers every bundled app extension")
+        suite.expect(LocalSigningSupport.classifySigningInfo([
+            kSecCodeInfoFlags as String: NSNumber(value: SecCodeSignatureFlags.adhoc.rawValue)
+        ]) == .adHoc, "ad-hoc signing flags classify as adHoc")
+        suite.expect(LocalSigningSupport.classifySigningInfo([
+            kSecCodeInfoTeamIdentifier as String: "3D485NHW29"
+        ]) == .developerID(teamID: "3D485NHW29"), "Apple team identifier classifies as developerID")
+        suite.expect(AppSigningMode.localStable(identity: LocalSigningSupport.localIdentityName).preservesPermissionsAcrossUpdates
+               && AppSigningMode.developerID(teamID: "TEAM").preservesPermissionsAcrossUpdates
+               && !AppSigningMode.adHoc.preservesPermissionsAcrossUpdates,
+               "only Developer ID and local stable signing preserve TCC permissions across updates")
+        for language in AppLanguage.allCases {
+            let s = FeatureStrings.updateSigning(language)
+            suite.expect(!s.stableActiveTitle.isEmpty && !s.adHocTitle.isEmpty && !s.enableButton.isEmpty
+                   && !s.stableActiveCaption.contains("\u{2014}") && !s.adHocCaption.contains("\u{2014}"),
+                   "update signing strings populated without em-dashes (\(language.rawValue))")
+        }
 
         // Defaults registered
         suite.expect(Defaults.registeredDefaults[DefaultsKey.includeBetaUpdates] as? Bool == false,

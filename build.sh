@@ -14,10 +14,12 @@ cd "$(dirname "$0")"
 # the script ends.
 ICON_TMP=""
 STAGE_TMP=""
+DMG_TMP=""
 
 cleanup() {
     [[ -n "$ICON_TMP" ]] && rm -rf "$ICON_TMP"
     [[ -n "$STAGE_TMP" ]] && rm -rf "$STAGE_TMP"
+    [[ -n "$DMG_TMP" ]] && rm -rf "$DMG_TMP"
     return 0
 }
 trap cleanup EXIT
@@ -30,12 +32,14 @@ trap 'exit 1' INT TERM HUP
 # bundle id, so it coexists with the official app); --install puts it in /Applications.
 DEV=0
 INSTALL=0
+DMG=0
 TEST=0
 TEST_ARGS=()
 for arg in "$@"; do
     case "$arg" in
         --dev)     DEV=1 ;;
         --install) INSTALL=1 ;;
+        --dmg)     DMG=1 ;;
         --test)    TEST=1 ;;
         --test-suite=*) TEST=1; TEST_ARGS+=("--suite=${arg#*=}") ;;
         --list-tests) TEST=1; TEST_ARGS+=(--list) ;;
@@ -43,16 +47,16 @@ for arg in "$@"; do
 done
 
 if (( DEV )); then
-    APP_NAME="Vorssaint (Developer)"
-    EXECUTABLE="VorssaintDeveloper"
-    APP_BUNDLE_ID="com.vorssaint.utils.dev"
+    APP_NAME="Vorssaint Utils Intel (Developer)"
+    EXECUTABLE="VorssaintUtilsIntelDeveloper"
+    APP_BUNDLE_ID="dev.aleramos.vorssaint-utils-intel.dev"
     BUILD_VARIANT_FLAGS=(-D VORSSAINT_DEVELOPMENT)
     APP_OPTIMIZATION_FLAGS=(-Onone)
     BUILD_CONFIGURATION="debug"
 else
-    APP_NAME="Vorssaint"
-    EXECUTABLE="Vorssaint"
-    APP_BUNDLE_ID="com.vorssaint.utils"
+    APP_NAME="Vorssaint Utils Intel"
+    EXECUTABLE="VorssaintUtilsIntel"
+    APP_BUNDLE_ID="dev.aleramos.vorssaint-utils-intel"
     BUILD_VARIANT_FLAGS=()
     APP_OPTIMIZATION_FLAGS=(-O)
     BUILD_CONFIGURATION="release"
@@ -61,11 +65,11 @@ FAN_HELPER_ID="$APP_BUNDLE_ID.fan-control"
 # Now Playing is read through /usr/bin/perl loading this library; see
 # Sources/NowPlayingAdapter. Staged under Contents/Frameworks, signed on its own.
 NOW_PLAYING_ADAPTER_ID="$APP_BUNDLE_ID.now-playing"
-NOW_PLAYING_ADAPTER="libVorssaintNowPlaying.dylib"
+NOW_PLAYING_ADAPTER="libVorssaintUtilsIntelNowPlaying.dylib"
 HOST_ARCH="$(uname -m)"
 TARGET="${HOST_ARCH}-apple-macosx14.0"
 ENTITLEMENTS="Resources/Vorssaint.entitlements"
-LEGACY_IDENTITY="Vorssaint Utils Signing"
+LEGACY_IDENTITY="Vorssaint Utils Intel Signing"
 
 developer_id_identity() {
     security find-identity -v -p codesigning 2>/dev/null \
@@ -81,8 +85,8 @@ legacy_identity_installed() {
     local probe signed=1
     # A locked keychain still lists its identities but cannot sign with them,
     # and this one is locked after every reboot; unlock it before asking.
-    security unlock-keychain -p vorssaint-signing \
-        "$HOME/Library/Keychains/vorssaint-signing.keychain-db" 2>/dev/null || true
+    security unlock-keychain -p vorssaint-utils-intel-signing \
+        "$HOME/Library/Keychains/vorssaint-utils-intel-signing.keychain-db" 2>/dev/null || true
     probe="$(mktemp)"
     cp /bin/echo "$probe"
     /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$LEGACY_IDENTITY" "$probe" \
@@ -151,7 +155,21 @@ write_swift_output_file_map() {
 }
 
 sign_finder_new_file_extension() {
-    local extension="$1/Contents/PlugIns/VorssaintFinderNewFile.appex"
+    local extension="$1/Contents/PlugIns/VorssaintUtilsIntelFinderNewFile.appex"
+    local identity="$2"
+    [[ -d "$extension" ]] || return 0
+    local options=(--force --strip-disallowed-xattrs
+        --entitlements "$extension/Contents/Resources/Signing.entitlements" --sign "$identity")
+    if [[ "${3:-0}" == "1" ]]; then
+        codesign_with_timestamp_retry "${options[@]}" --options runtime --timestamp "$extension"
+    else
+        /usr/bin/codesign "${options[@]}" "$extension"
+    fi
+    /usr/bin/codesign --verify --strict "$extension"
+}
+
+sign_widgets_extension() {
+    local extension="$1/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex"
     local identity="$2"
     [[ -d "$extension" ]] || return 0
     local options=(--force --strip-disallowed-xattrs
@@ -175,6 +193,7 @@ finalize_installed_bundle_after_child() {
     sleep 3
     if [[ -n "$devid" ]]; then
         sign_finder_new_file_extension "$bundle" "$devid" 1
+        sign_widgets_extension "$bundle" "$devid" 1
         [[ -f "$helper" ]] && codesign_with_timestamp_retry --force --strip-disallowed-xattrs \
             --options runtime --timestamp --identifier "$FAN_HELPER_ID" --sign "$devid" "$helper"
         [[ -f "$adapter" ]] && codesign_with_timestamp_retry --force --strip-disallowed-xattrs \
@@ -183,6 +202,7 @@ finalize_installed_bundle_after_child() {
             --entitlements "$bundle/Contents/Resources/Signing.entitlements" --sign "$devid" "$bundle"
     elif legacy_identity_installed; then
         sign_finder_new_file_extension "$bundle" "$LEGACY_IDENTITY"
+        sign_widgets_extension "$bundle" "$LEGACY_IDENTITY"
         [[ -f "$helper" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
             --identifier "$FAN_HELPER_ID" --sign "$LEGACY_IDENTITY" "$helper"
         [[ -f "$adapter" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
@@ -190,6 +210,7 @@ finalize_installed_bundle_after_child() {
         /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$LEGACY_IDENTITY" "$bundle"
     else
         sign_finder_new_file_extension "$bundle" -
+        sign_widgets_extension "$bundle" -
         [[ -f "$helper" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
             --identifier "$FAN_HELPER_ID" --sign - "$helper"
         [[ -f "$adapter" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
@@ -199,6 +220,9 @@ finalize_installed_bundle_after_child() {
     [[ -f "$helper" ]] && /usr/bin/codesign --verify --strict "$helper"
     [[ -f "$adapter" ]] && /usr/bin/codesign --verify --strict "$adapter"
     /usr/bin/codesign --verify --deep --strict "$bundle"
+    if [[ -d "$bundle/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" ]]; then
+        /usr/bin/pluginkit -a "$bundle/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" >/dev/null 2>&1 || true
+    fi
     echo "✓ Signature ready: $bundle"
 }
 
@@ -223,6 +247,7 @@ else
     SDK="$(xcrun --show-sdk-path)"
 fi
 SDK_COMPAT_FLAGS=()
+FRONTEND_COMPAT_FLAGS=()
 VM_STATISTICS_COMPAT_FLAGS=(-I Sources/VMStatisticsCompat)
 HID_EVENT_SYSTEM_FLAGS=(-I Sources/HIDEventSystem)
 CORE_AUDIO_TAP_FLAGS=(-I Sources/CoreAudioTapCompat)
@@ -236,12 +261,14 @@ if [[ -d "$SDK/usr/lib/swift" ]]; then
         iface_ver="$(grep -m1 "interface-compiler-version" "$iface" 2>/dev/null | sed -E 's/.*interface-compiler-version ([0-9.]+).*/\1/' || true)"
         if [[ -n "$iface_ver" ]]; then
             SDK_COMPAT_FLAGS=(-Xfrontend -interface-compiler-version -Xfrontend "$iface_ver")
+            FRONTEND_COMPAT_FLAGS=(-interface-compiler-version "$iface_ver")
         fi
     fi
 fi
 if [[ ${#SDK_COMPAT_FLAGS[@]} -eq 0 && "$SDK" == "$PINNED_SDK" ]]; then
     # Fallback if interface scanning didn't trigger
     SDK_COMPAT_FLAGS=(-Xfrontend -interface-compiler-version -Xfrontend 6.3.2)
+    FRONTEND_COMPAT_FLAGS=(-interface-compiler-version 6.3.2)
 fi
 
 # The defaults migrations under test need a real UserDefaults suite, and every
@@ -334,6 +361,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Notch/NotchAgentSupport.swift
         Sources/Vorssaint/Core/NotchLockScreenStrings.swift
         Sources/Vorssaint/Services/Notch/NotchLockScreenSupport.swift
+        Sources/Vorssaint/Core/AgentPanelStrings.swift
         Sources/Vorssaint/Services/AgentUsage/AgentUsageModels.swift
         Sources/Vorssaint/Services/AgentUsage/AgentPricing.swift
         Sources/Vorssaint/Services/AgentUsage/AgentLogObject.swift
@@ -345,6 +373,11 @@ if (( TEST )); then
         Sources/Vorssaint/Services/AgentUsage/Harness/CopilotReader.swift
         Sources/Vorssaint/Services/AgentUsage/Harness/CursorReader.swift
         Sources/Vorssaint/Services/AgentUsage/Harness/CursorTranscriptAccess.swift
+        Sources/Vorssaint/Services/AgentUsage/Harness/AntigravityReader.swift
+        Sources/Vorssaint/Services/AgentUsage/Harness/GeminiCLIReader.swift
+        Sources/Vorssaint/Services/AgentUsage/Harness/ClineReader.swift
+        Sources/Vorssaint/Services/AgentUsage/LocalLLMMonitor.swift
+        Sources/Vorssaint/Services/AgentUsage/AgentUsageExporter.swift
         Sources/Vorssaint/Services/AgentUsage/AgentUsageSummary.swift
         Sources/Vorssaint/Services/AgentUsage/AgentUsageStore.swift
         Sources/Vorssaint/Services/AgentUsage/AgentUsageArchive.swift
@@ -393,6 +426,12 @@ if (( TEST )); then
         Sources/Vorssaint/Core/SnippetStrings.swift
         Sources/Vorssaint/Core/AlertSoundStrings.swift
         Sources/Vorssaint/Core/BrightnessStrings.swift
+        Sources/Vorssaint/Core/DisplayStudioStrings.swift
+        Sources/Vorssaint/Core/DisplayStudioProStrings.swift
+        Sources/Vorssaint/Core/TactileAudioStrings.swift
+        Sources/Vorssaint/Core/BatteryChargeLimitStrings.swift
+        Sources/Vorssaint/Core/MenuBarOrganizerStrings.swift
+        Sources/Vorssaint/Core/WorkspaceProfileStrings.swift
         Sources/Vorssaint/Core/MediaImageStrings.swift
         Sources/Vorssaint/Core/QuickToggleStrings.swift
         Sources/Vorssaint/Core/ScreenshotStrings.swift
@@ -514,8 +553,10 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Shelf/ShelfFilePromiseTransfer.swift
         Sources/Vorssaint/Core/ShelfPromiseDeliveryStrings.swift
         Sources/Vorssaint/Services/Finder/FinderRenameSupport.swift
+        Sources/Vorssaint/Services/Update/LocalSigningSupport.swift
         Sources/Vorssaint/Services/Update/UpdateInstallerSupport.swift
         Sources/Vorssaint/Services/Update/UpdateServiceSupport.swift
+        Sources/Vorssaint/Core/UpdateSigningStrings.swift
         Sources/Vorssaint/Services/InstalledApps.swift
         Sources/Vorssaint/Services/LaunchAtLoginSupport.swift
         Sources/Vorssaint/UI/Settings/SettingsSearchSupport.swift
@@ -620,6 +661,13 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Metrics/NetworkSampler.swift
         Sources/Vorssaint/Services/Metrics/NetworkAddressService.swift
         Sources/Vorssaint/Services/Metrics/SpeedTest.swift
+        Sources/Vorssaint/Core/WidgetSharedModels.swift
+        Sources/Vorssaint/Core/WidgetSnapshotExchange.swift
+        Sources/Vorssaint/Core/WidgetStrings.swift
+        Sources/Vorssaint/Core/WidgetSettingsStrings.swift
+        Sources/Vorssaint/Services/Metrics/IOSDeviceBatterySampler.swift
+        Sources/Vorssaint/Services/Metrics/BluetoothDeviceDiscovery.swift
+        Sources/Vorssaint/Services/Widgets/WidgetDevicePreferences.swift
         Sources/Vorssaint/Services/Metrics/PeripheralBatterySampler.swift
         Sources/Vorssaint/Services/Metrics/PeripheralBatterySupport.swift
         Sources/Vorssaint/Services/Metrics/DiskSupport.swift
@@ -642,12 +690,24 @@ if (( TEST )); then
         Sources/Vorssaint/Services/CleaningMode/CleaningMouseReleaseGate.swift
         Sources/Vorssaint/Services/Display/ExtraBrightnessSupport.swift
         Sources/Vorssaint/Services/Display/BrightnessSupport.swift
+        Sources/Vorssaint/Services/Display/DisplayStudioSupport.swift
+        Sources/Vorssaint/Services/Display/DisplayEDIDSupport.swift
+        Sources/Vorssaint/Services/Display/DisplayImageSupport.swift
+        Sources/Vorssaint/Services/TactileAudio/TactileAudioSupport.swift
+        Sources/Vorssaint/Services/Battery/BatteryChargeLimitSupport.swift
+        Sources/Vorssaint/Services/Metrics/ThermalAndDiskHealthSupport.swift
+        Sources/Vorssaint/Services/MenuBarOrganizer/MenuBarOrganizerSupport.swift
+        Sources/Vorssaint/Services/WorkspaceProfiles/WorkspaceProfileSupport.swift
         Sources/Vorssaint/Services/Display/MonitorVolumeKeySettings.swift
         Sources/Vorssaint/Services/Display/LidDimmingSupport.swift
+        Sources/Vorssaint/Core/CleanerDeepStrings.swift
         Sources/Vorssaint/Services/Cleaner/CleanerSupport.swift
         Sources/Vorssaint/Services/Cleaner/CleanerPolicy.swift
+        Sources/Vorssaint/Services/Cleaner/CleanerDeepScanners.swift
         Sources/Vorssaint/Services/Cleaner/CleanerSchedule.swift
+        Sources/Vorssaint/Core/UninstallerWatcherStrings.swift
         Sources/Vorssaint/Services/Uninstall/UninstallerSupport.swift
+        Sources/Vorssaint/Services/Uninstall/AppInventorySnapshot.swift
         Sources/Vorssaint/Services/ManagedDownloads/WhatsAppDownloadSupport.swift
         Sources/Vorssaint/Core/SecureInputSupport.swift
         Tests/*.swift
@@ -752,25 +812,118 @@ if (( DEV )); then
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
         "${FINDER_EXT_SOURCES[@]}" \
         -framework AppKit -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain \
-        -o build/VorssaintFinderNewFile
+        -o build/VorssaintUtilsIntelFinderNewFile
 else
     swiftc -O -parse-as-library -application-extension -emit-executable \
         -target "arm64-apple-macosx14.0" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
         "${FINDER_EXT_SOURCES[@]}" \
         -framework AppKit -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain \
-        -o build/VorssaintFinderNewFile_arm64
+        -o build/VorssaintUtilsIntelFinderNewFile_arm64
     swiftc -O -parse-as-library -application-extension -emit-executable \
         -target "x86_64-apple-macosx14.0" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
         "${FINDER_EXT_SOURCES[@]}" \
         -framework AppKit -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain \
-        -o build/VorssaintFinderNewFile_x86_64
-    lipo -create -output build/VorssaintFinderNewFile \
-        build/VorssaintFinderNewFile_arm64 build/VorssaintFinderNewFile_x86_64
+        -o build/VorssaintUtilsIntelFinderNewFile_x86_64
+    lipo -create -output build/VorssaintUtilsIntelFinderNewFile \
+        build/VorssaintUtilsIntelFinderNewFile_arm64 build/VorssaintUtilsIntelFinderNewFile_x86_64
+fi
+
+echo "▸ Compiling native macOS Widgets extension…"
+WIDGETS_EXT_SOURCES=(
+    Sources/WidgetsExtension/VorssaintWidgets.swift
+    Sources/Vorssaint/Core/WidgetSharedModels.swift
+    Sources/Vorssaint/Core/WidgetSnapshotExchange.swift
+    Sources/Vorssaint/Core/WidgetStrings.swift
+)
+if (( DEV )); then
+    swiftc -O -parse-as-library -application-extension -emit-executable \
+        -module-name VorssaintUtilsIntelWidgets \
+        -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+        "${WIDGETS_EXT_SOURCES[@]}" \
+        -framework AppIntents -framework AppKit -framework WidgetKit -framework SwiftUI -framework IOKit \
+        -Xlinker -e -Xlinker _NSExtensionMain \
+        -o build/VorssaintUtilsIntelWidgets
+else
+    swiftc -O -parse-as-library -application-extension -emit-executable \
+        -module-name VorssaintUtilsIntelWidgets \
+        -target "arm64-apple-macosx14.0" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+        "${WIDGETS_EXT_SOURCES[@]}" \
+        -framework AppIntents -framework AppKit -framework WidgetKit -framework SwiftUI -framework IOKit \
+        -Xlinker -e -Xlinker _NSExtensionMain \
+        -o build/VorssaintUtilsIntelWidgets_arm64
+    swiftc -O -parse-as-library -application-extension -emit-executable \
+        -module-name VorssaintUtilsIntelWidgets \
+        -target "x86_64-apple-macosx14.0" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+        "${WIDGETS_EXT_SOURCES[@]}" \
+        -framework AppIntents -framework AppKit -framework WidgetKit -framework SwiftUI -framework IOKit \
+        -Xlinker -e -Xlinker _NSExtensionMain \
+        -o build/VorssaintUtilsIntelWidgets_x86_64
+    lipo -create -output build/VorssaintUtilsIntelWidgets \
+        build/VorssaintUtilsIntelWidgets_arm64 build/VorssaintUtilsIntelWidgets_x86_64
+fi
+
+APPINTENTS_PROCESSOR="$(xcrun --find appintentsmetadataprocessor 2>/dev/null || true)"
+rm -rf build/Metadata.appintents
+if [[ -n "$APPINTENTS_PROCESSOR" ]]; then
+    echo "▸ Extracting AppIntents metadata for Edit Widget…"
+    WIDGET_META_DIR="build/objects/widgets-appintents"
+    rm -rf "$WIDGET_META_DIR"
+    mkdir -p "$WIDGET_META_DIR/out"
+    printf '["AppIntent","AppEntity","AppEnum","WidgetConfigurationIntent","TransientEntity","DynamicOptionsProvider"]\n' \
+        > "$WIDGET_META_DIR/protocols.json"
+    if xcrun swift-frontend -c -parse-as-library -application-extension -O \
+        -module-name VorssaintUtilsIntelWidgets \
+        -target "$TARGET" -sdk "$SDK" "${FRONTEND_COMPAT_FLAGS[@]}" "${MODULE_CACHE_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+        -primary-file Sources/WidgetsExtension/VorssaintWidgets.swift \
+        Sources/Vorssaint/Core/WidgetSharedModels.swift \
+        Sources/Vorssaint/Core/WidgetSnapshotExchange.swift \
+        Sources/Vorssaint/Core/WidgetStrings.swift \
+        -emit-const-values-path "$WIDGET_META_DIR/VorssaintUtilsIntelWidgets.swiftconstvalues" \
+        -const-gather-protocols-file "$WIDGET_META_DIR/protocols.json" \
+        -o "$WIDGET_META_DIR/VorssaintUtilsIntelWidgets.o" \
+        && [[ -s "$WIDGET_META_DIR/VorssaintUtilsIntelWidgets.swiftconstvalues" ]]; then
+        printf '%s\n' "$PWD/Sources/WidgetsExtension/VorssaintWidgets.swift" > "$WIDGET_META_DIR/sources.txt"
+        printf '%s\n' "$PWD/$WIDGET_META_DIR/VorssaintUtilsIntelWidgets.swiftconstvalues" > "$WIDGET_META_DIR/constvals.txt"
+        TOOLCHAIN_DIR="$(dirname "$(dirname "$APPINTENTS_PROCESSOR")")"
+        XCODE_BUILD_VER="$(xcodebuild -version 2>/dev/null | awk '/Build version/ {print $3; exit}' || true)"
+        [[ -z "$XCODE_BUILD_VER" ]] && XCODE_BUILD_VER="16C5032a"
+        if "$APPINTENTS_PROCESSOR" \
+            --output "$WIDGET_META_DIR/out" \
+            --toolchain-dir "$TOOLCHAIN_DIR" \
+            --module-name VorssaintUtilsIntelWidgets \
+            --sdk-root "$SDK" \
+            --xcode-version "$XCODE_BUILD_VER" \
+            --platform-family macOS \
+            --deployment-target 14.0 \
+            --target-triple "$TARGET" \
+            --source-file-list "$WIDGET_META_DIR/sources.txt" \
+            --swift-const-vals-list "$WIDGET_META_DIR/constvals.txt" \
+            --force >"$WIDGET_META_DIR/processor.log" 2>&1 && [[ -s "$WIDGET_META_DIR/out/Metadata.appintents/extract.actionsdata" ]]; then
+            cp -R "$WIDGET_META_DIR/out/Metadata.appintents" build/Metadata.appintents
+            echo "✓ AppIntents metadata ready (Edit Widget enabled)"
+        else
+            echo "  ⚠ AppIntents metadata extraction failed:" >&2
+            cat "$WIDGET_META_DIR/processor.log" >&2 || true
+            if (( ! DEV )); then
+                echo "✗ Release build requires valid AppIntents metadata for Desktop Widgets." >&2
+                exit 1
+            fi
+        fi
+    else
+        echo "  ⚠ Swift const-values extraction failed (Edit Widget may be unavailable)" >&2
+        if (( ! DEV )); then
+            echo "✗ Release build requires Swift const-values for Desktop Widgets." >&2
+            exit 1
+        fi
+    fi
+elif (( ! DEV )); then
+    echo "  ⚠ appintentsmetadataprocessor not found; Edit Widget & interactive intents require Xcode toolchain" >&2
 fi
 
 echo "▸ Compiling protected fan helper…"
 HELPER_SOURCES=(
     Sources/Vorssaint/Services/FanControl/FanControlSupport.swift
+    Sources/Vorssaint/Services/Battery/BatteryChargeLimitSupport.swift
     Sources/Vorssaint/Services/FanControl/FanControlXPC.swift
     Sources/Vorssaint/Services/SystemMonitor/SMCClient.swift
     Sources/Vorssaint/Services/Metrics/TemperatureSensorSelector.swift
@@ -856,18 +1009,37 @@ mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
 cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
 cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
-cp Resources/com.vorssaint.utils.fan-control.plist \
+cp Resources/dev.aleramos.vorssaint-utils-intel.fan-control.plist \
     "$STAGE/Contents/Library/LaunchDaemons/$FAN_HELPER_ID.plist"
 cp Resources/Info.plist "$STAGE/Contents/Info.plist"
-FINDER_EXTENSION="$STAGE/Contents/PlugIns/VorssaintFinderNewFile.appex"
+FINDER_EXTENSION="$STAGE/Contents/PlugIns/VorssaintUtilsIntelFinderNewFile.appex"
 mkdir -p "$FINDER_EXTENSION/Contents/MacOS" "$FINDER_EXTENSION/Contents/Resources"
-cp build/VorssaintFinderNewFile "$FINDER_EXTENSION/Contents/MacOS/"
+cp build/VorssaintUtilsIntelFinderNewFile "$FINDER_EXTENSION/Contents/MacOS/"
 cp Resources/FinderNewFileExtension/Info.plist "$FINDER_EXTENSION/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $APP_BUNDLE_ID.finder-new-file" "$FINDER_EXTENSION/Contents/Info.plist"
 for lproj in Resources/FinderNewFileExtension/*.lproj(N); do
     cp -R "$lproj" "$FINDER_EXTENSION/Contents/Resources/"
 done
+APP_SHORT_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+APP_BUNDLE_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Resources/Info.plist)"
+WIDGETS_EXTENSION="$STAGE/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex"
+mkdir -p "$WIDGETS_EXTENSION/Contents/MacOS" "$WIDGETS_EXTENSION/Contents/Resources"
+cp build/VorssaintUtilsIntelWidgets "$WIDGETS_EXTENSION/Contents/MacOS/"
+cp Resources/WidgetsExtension/Info.plist "$WIDGETS_EXTENSION/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $APP_BUNDLE_ID.widgets" "$WIDGETS_EXTENSION/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleName $APP_NAME Widgets" "$WIDGETS_EXTENSION/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $APP_NAME Widgets" "$WIDGETS_EXTENSION/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_SHORT_VERSION" "$WIDGETS_EXTENSION/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_BUNDLE_VERSION" "$WIDGETS_EXTENSION/Contents/Info.plist"
+if [[ -d build/Metadata.appintents ]]; then
+    cp -R build/Metadata.appintents "$WIDGETS_EXTENSION/Contents/Resources/Metadata.appintents"
+fi
 cp -R Resources/FinderNewFileTemplates "$STAGE/Contents/Resources/"
+if [[ ! -d Resources/TactileAudio/Packs ]]; then
+    echo "✗ Missing Resources/TactileAudio/Packs" >&2
+    exit 1
+fi
+cp -R Resources/TactileAudio "$STAGE/Contents/Resources/"
 cp CHANGELOG.md "$STAGE/Contents/Resources/CHANGELOG.md"
 for lproj in Resources/*.lproj(N); do
     cp -R "$lproj" "$STAGE/Contents/Resources/"
@@ -877,21 +1049,23 @@ if (( DEV )); then
     # official app, with its own permissions, preferences and login item.
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $APP_BUNDLE_ID" "$STAGE/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLName $APP_BUNDLE_ID.finder-new-file" "$STAGE/Contents/Info.plist"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLSchemes:0 vorssaint-dev-new-file" "$STAGE/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLSchemes:0 vorssaint-intel-dev-new-file" "$STAGE/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:1:CFBundleURLName $APP_BUNDLE_ID.widgets" "$STAGE/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:1:CFBundleURLSchemes:0 vorssaint-intel-dev-widgets" "$STAGE/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleName $APP_NAME" "$STAGE/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $APP_NAME" "$STAGE/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $EXECUTABLE" "$STAGE/Contents/Info.plist"
     FAN_PLIST="$STAGE/Contents/Library/LaunchDaemons/$FAN_HELPER_ID.plist"
     /usr/libexec/PlistBuddy -c "Set :Label $FAN_HELPER_ID" "$FAN_PLIST"
     /usr/libexec/PlistBuddy -c "Set :BundleProgram Contents/Library/LaunchServices/$FAN_HELPER_ID" "$FAN_PLIST"
-    /usr/libexec/PlistBuddy -c "Delete :MachServices:com.vorssaint.utils.fan-control" "$FAN_PLIST"
+    /usr/libexec/PlistBuddy -c "Delete :MachServices:dev.aleramos.vorssaint-utils-intel.fan-control" "$FAN_PLIST"
     /usr/libexec/PlistBuddy -c "Add :MachServices:$FAN_HELPER_ID bool true" "$FAN_PLIST"
     # Stamp the source commit + build time so the running dev app shows (in About)
     # exactly which code it was compiled from. Lets you verify it matches HEAD before
     # testing, instead of unknowingly running a stale build. Dev-only; never shipped.
     SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
     [[ -n "$(git status --porcelain 2>/dev/null)" ]] && SHA="$SHA-dirty"
-    /usr/libexec/PlistBuddy -c "Add :VorssaintBuildCommit string '$SHA · $(date '+%Y-%m-%d %H:%M')'" "$STAGE/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Add :VorssaintIntelBuildCommit string '$SHA · $(date '+%Y-%m-%d %H:%M')'" "$STAGE/Contents/Info.plist"
     echo "  stamped dev build: $SHA"
 fi
 FAN_HELPER_VERSION="$(
@@ -902,7 +1076,7 @@ FAN_HELPER_VERSION="$(
         | /usr/bin/awk '{print $1}' | /usr/bin/shasum -a 256 \
         | /usr/bin/awk '{print $1}'
 )"
-/usr/libexec/PlistBuddy -c "Add :VorssaintFanControlHelperVersion string '$FAN_HELPER_VERSION'" \
+/usr/libexec/PlistBuddy -c "Add :VorssaintIntelFanControlHelperVersion string '$FAN_HELPER_VERSION'" \
     "$STAGE/Contents/Info.plist"
 printf 'APPL????' > "$STAGE/Contents/PkgInfo"
 cp build/AppIcon.icns "$STAGE/Contents/Resources/AppIcon.icns"
@@ -943,17 +1117,24 @@ FINDER_MENU_ENTITLEMENTS="$FINDER_EXTENSION/Contents/Resources/Signing.entitleme
 cp Resources/FinderNewFileExtension/Entitlements.plist "$FINDER_MENU_ENTITLEMENTS"
 /usr/libexec/PlistBuddy -c 'Add :com.apple.security.temporary-exception.shared-preference.read-only array' "$FINDER_MENU_ENTITLEMENTS"
 /usr/libexec/PlistBuddy -c "Add :com.apple.security.temporary-exception.shared-preference.read-only:0 string $APP_BUNDLE_ID.finder-new-file-menu" "$FINDER_MENU_ENTITLEMENTS"
+WIDGETS_ENTITLEMENTS="$WIDGETS_EXTENSION/Contents/Resources/Signing.entitlements"
+cp Resources/WidgetsExtension/Entitlements.plist "$WIDGETS_ENTITLEMENTS"
+/usr/libexec/PlistBuddy -c 'Add :com.apple.security.temporary-exception.shared-preference.read-only array' "$WIDGETS_ENTITLEMENTS"
+/usr/libexec/PlistBuddy -c "Add :com.apple.security.temporary-exception.shared-preference.read-only:0 string $APP_BUNDLE_ID.widget-data" "$WIDGETS_ENTITLEMENTS"
 codesign_app() {
     local target="$1"
     if [[ -n "$DEVID" ]]; then
         sign_finder_new_file_extension "$target" "$DEVID" 1
+        sign_widgets_extension "$target" "$DEVID" 1
         codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
             --entitlements "$target/Contents/Resources/Signing.entitlements" --sign "$DEVID" "$target"
     elif legacy_identity_installed; then
         sign_finder_new_file_extension "$target" "$LEGACY_IDENTITY"
+        sign_widgets_extension "$target" "$LEGACY_IDENTITY"
         codesign --force --strip-disallowed-xattrs --sign "$LEGACY_IDENTITY" "$target"
     else
         sign_finder_new_file_extension "$target" -
+        sign_widgets_extension "$target" -
         codesign --force --strip-disallowed-xattrs --sign - "$target"
     fi
 }
@@ -1101,10 +1282,10 @@ fi
 if (( INSTALL )); then
     echo "▸ Installing into /Applications…"
     stop_process "$EXECUTABLE"
-    # Only an official install replaces the pre-rename official apps. The
-    # Developer variant must coexist with them just as it does with Vorssaint.
+    # Only a release install removes a prior temporary Boreal.app bundle. Never touch an
+    # upstream Vorssaint.app installation; Vorssaint Utils Intel coexists independently.
     if (( ! DEV )); then
-        for legacy in "Vorss:Vorss" "Vorssaint Utils:VorssaintUtils"; do
+        for legacy in "Boreal:Boreal"; do
             name="${legacy%%:*}"; proc="${legacy##*:}"
             if [[ -d "/Applications/$name.app" ]]; then
                 stop_process "$proc"
@@ -1118,4 +1299,21 @@ if (( INSTALL )); then
     ditto --noextattr --noqtn "$STAGE" "$INSTALL_DEST"
     sign_installed_bundle "$INSTALL_DEST"
     echo "✓ Installed: $INSTALL_DEST"
+fi
+
+if (( ${DMG:-0} )); then
+    DMG_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$STAGE/Contents/Info.plist" 2>/dev/null || echo 'dev')"
+    DMG_NAME="VorssaintUtilsIntel-${DMG_VERSION}.dmg"
+    (( DEV )) && DMG_NAME="VorssaintUtilsIntel-Developer-${DMG_VERSION}.dmg"
+    DMG_OUT="build/$DMG_NAME"
+    echo "▸ Packaging disk image ($DMG_NAME)…"
+    DMG_TMP="$(mktemp -d)"
+    ditto --noextattr --noqtn "$STAGE" "$DMG_TMP/$APP_NAME.app"
+    xattr -c -r "$DMG_TMP/$APP_NAME.app" 2>/dev/null || true
+    ln -s /Applications "$DMG_TMP/Applications"
+    rm -f "$DMG_OUT" "$DMG_OUT.sha256"
+    /usr/bin/hdiutil create -volname "$APP_NAME" -srcfolder "$DMG_TMP" -ov -format UDZO "$DMG_OUT" >/dev/null
+    (cd build && /usr/bin/shasum -a 256 "$DMG_NAME" > "$DMG_NAME.sha256")
+    echo "✓ DMG ready: $DMG_OUT"
+    echo "✓ SHA-256:   $(cat "$DMG_OUT.sha256")"
 fi

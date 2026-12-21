@@ -1,6 +1,6 @@
 # Privacy
 
-Vorssaint is built to be local-first. Core features run on your Mac, and the app has no Vorssaint account or cloud dashboard. Its Vorssaint-operated services are limited to temporary screenshot and recording links and feedback you explicitly choose to send.
+Vorssaint Utils Intel (`dev.aleramos.vorssaint-utils-intel`) is an independent GPL-3.0 community fork based on `vorssaint/vorssaint-utils`, built to be strictly local-first. Core features run locally on your Mac, and Vorssaint Utils Intel operates **no cloud servers, no accounts, and no telemetry**. All upstream `screenshots.vorssaint.com` endpoints have been completely removed.
 
 ## The short version
 
@@ -63,17 +63,11 @@ The Online source also downloads the complete public app catalog from `formulae.
 
 The check runs when you open the list or press Check now, and on a schedule only if you set one. The three source switches under App updates control these connections independently. Turning off the App Store source stops its store and bundle identifier lookups. Turning off the Online source stops both developer feed requests and public catalog requests on subsequent checks.
 
-5. **Temporary screenshot links, only when you choose to create one.** Creating a link sends the rendered PNG and your chosen expiration of 1, 6 or 24 hours to the Vorssaint service over HTTPS. It does not send your name, account, device identifier or MAC address. On your Mac, the feature keeps only the link, expiration and private deletion token while the link is active, so you can copy it or delete it early. The service holds your public IP address in memory for no more than 24 hours to prevent abuse, while network providers may process normal HTTPS request data under their own policies.
+5. **Temporary screenshot links — disabled by default (strictly local).** Vorssaint Utils Intel ships with **no default remote upload server** (`screenshots.vorssaint.com` has been removed). Captures stay strictly local on your Mac and use macOS's native Share menu (AirDrop, Mail, Messages, Save, Copy). Uploads only work if you explicitly configure your own self-hosted HTTPS server.
 
-The uploaded PNG is decoded and rebuilt without embedded metadata. The image and its link metadata are permanently deleted when the link expires or you delete it, and the service does not create screenshot backups. Private moderation stores the active link, not another uploaded image, and removes that message when the link ends. Anyone with the link can view, download, save or redistribute the image, and active links are available to the service operator for abuse moderation. Share only with people you trust.
+6. **Temporary recording links — disabled by default (strictly local).** Vorssaint Utils Intel ships with **no default remote upload server** (`screenshots.vorssaint.com` has been removed). Recordings stay strictly local on your Mac unless you explicitly configure your own self-hosted HTTPS server.
 
-6. **Temporary recording links, only when you choose to create one.** The finished video is compressed on your Mac and sent over HTTPS with the audio you kept and your chosen expiration of 1 or 6 hours. It does not send your name, account or device identifier. On your Mac, the feature keeps only the link, expiration and private deletion token while the link is active. The service temporarily processes your public IP address to prevent abuse, while network providers may process normal HTTPS request data under their own policies.
-
-The service validates and rebuilds the MP4 without its original metadata. The video and link metadata are permanently deleted when the link expires or you delete it, and the service does not create backups. Anyone with the link can view, download, save or redistribute the video, and active links are available to the service operator for abuse moderation. Share only with people you trust.
-
-7. **Feedback, only when you press Send.** A submission sends the category you choose and the text you type. The optional technical details switch adds only the app version and build, macOS version, Mac model and app language shown in the form. It never includes your name, account, email address, device identifier, logs, screenshots, files or clipboard content. Your public IP address is processed temporarily in memory for rate limiting and is not attached to the feedback.
-
-Feedback is delivered to private support channels visible to the service owner. After delivery, the text and any technical details you selected remain there until the service owner deletes them. The temporary delivery copy is then deleted; if delivery never succeeds, that copy is permanently deleted after 7 days. No contact information is sent, so feedback cannot receive a direct reply.
+7. **Feedback — opens a transparent GitHub Issue draft (no automatic POST).** Clicking **Open GitHub Issue** in the Feedback window opens a pre-filled issue URL at `https://github.com/aleramosdev/vorssaint-utils-intel/issues/new` in your browser so you can review everything before deciding whether to submit it (or use **Copy** to keep the report locally). Vorssaint Utils Intel never sends feedback in the background or to any upstream server.
 
 8. **Online lyrics, only after you enable the separate lookup option.** While the lyrics view is open, a lookup sends the current song's title, artist, album and duration over HTTPS to `lrclib.net`. If normal matching fails, artist names and album titles may also be sent to `musicbrainz.org` to verify alternate artist names. This lets a native name, transliteration or historical credit match the same artist (for example, 林宥嘉 and Yoga Lin) without embedding artist-specific mappings. When artist aliases are insufficient, the song title may also be checked against recording credits and duration there; lyrics and audio are not sent to MusicBrainz. Audio, artwork, local paths, accounts and listening history are not included. These providers receive ordinary request data, including your public IP address, under their own policies. Requests use an ephemeral session without stored cookies, reject redirects and stop when you hide the view or disable lookup. Lyrics are kept only in memory for the current song. A bounded, temporary metadata cache avoids repeating artist verification; it is cleared when lyrics stop. Local lyric import works without these connections.
 
@@ -99,4 +93,4 @@ This page describes how the current version of Vorssaint behaves. If the app's b
 
 ## Questions
 
-If anything here is unclear, open a question in [GitHub issues](https://github.com/vorssaint/vorssaint-utils/issues), or have a look at [support](../SUPPORT.md).
+If anything here is unclear, open a question in [GitHub issues](https://github.com/aleramosdev/vorssaint-utils-intel/issues), or have a look at [support](../SUPPORT.md).

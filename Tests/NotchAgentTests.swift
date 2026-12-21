@@ -111,9 +111,10 @@ enum NotchAgentTests {
                      "a family matches at a word boundary, so gpt-5 is not gpt-5.2")
         suite.expect(AgentPricing.price(for: "gpt-6-astra-mini") == nil && AgentPricing.price(for: "gpt-reserve") == nil
                         && AgentPricing.price(for: "gpt-6-astra-deep-research") == nil && AgentPricing.price(for: "gpt-6-sol-cyber") == nil
+                        && AgentPricing.price(for: "deepseek-r1-distill-qwen-32b") == nil
                         && AgentPricing.price(for: "codex-auto-review") == nil
                         && AgentPricing.cost(AgentBillable(tokens: AgentTokens(input: 10)), model: "gpt-reserve").cost == nil,
-                     "an unlisted model or sibling has no price rather than a borrowed one")
+                     "an unlisted model or sibling (including distill) has no price rather than a borrowed one")
         // Sonnet 5.5 now has published prices: https://platform.claude.com/docs/en/models/sonnet-5-5/overview
         suite.expect(AgentPricing.price(for: "claude-opus-5-6") == nil && AgentPricing.price(for: "claude-sonnet-5-6") == nil
                         && AgentPricing.price(for: "claude-opus-6") == nil && AgentPricing.price(for: "gpt-7") == nil
@@ -287,6 +288,10 @@ enum NotchAgentTests {
             priceJSON(tiered: #"[{"id":"gpt-6.2-sol","input":2,"output":10,"cacheRead":0.1,"ultrafast":{"promotionalMultiplier":3,"listMultiplier":11,"listStartsAt":"2027-03-01T08:00:00Z"}}]"#),
             priceJSON(tiered: #"[{"id":"gpt-6.2-sol","input":2,"output":10,"cacheRead":0.1,"ultrafast":{"promotionalMultiplier":3,"listMultiplier":6,"listStartsAt":"2027-02-30T08:00:00Z"}}]"#),
             priceJSON(codex: #"{"id":"gpt-6.2-sol","input":2,"output":10,"cacheRead":0.1,"ultrafast":{"promotionalMultiplier":3,"listMultiplier":6,"listStartsAt":"2027-03-01T08:00:00Z"}}"#),
+            priceJSON(extra: #","gemini":null"#),
+            priceJSON(extra: #","gemini":{"models":[]}"#),
+            priceJSON(extra: #","gemini":{"models":[{"id":"gemini-2.5-pro","input":-1,"output":10,"cacheRead":0}]}"#),
+            priceJSON(extra: #","other":{"models":"invalid"}"#),
             Data("not json".utf8), Data(repeating: 0x20, count: AgentPriceList.maximumSize + 1),
         ]
         suite.expect(refused.allSatisfy { AgentPriceList.decode($0) == nil },
@@ -3275,11 +3280,15 @@ enum NotchAgentTests {
         suite.expect(NotchAgentSupport.cards(in: defaults) == [.trend, .spend, .limits, .live, .models, .resets],
                      "the saved order ignores unknown and repeated cards and appends new ones")
         defaults.set(false, forKey: DefaultsKey.notchAgentsCodex)
-        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .opencode, .copilot, .cursor], "an agent can be left out")
+        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .opencode, .copilot, .cursor, .antigravity, .geminiCLI, .cline], "an agent can be left out")
         defaults.set(false, forKey: DefaultsKey.notchAgentsOpenCode)
-        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .copilot, .cursor], "OpenCode keeps its own preference")
+        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .copilot, .cursor, .antigravity, .geminiCLI, .cline], "OpenCode keeps its own preference")
         defaults.set(false, forKey: DefaultsKey.notchAgentsCopilot)
-        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .cursor], "Copilot keeps its own preference")
+        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .cursor, .antigravity, .geminiCLI, .cline], "Copilot keeps its own preference")
+        defaults.set(false, forKey: DefaultsKey.notchAgentsAntigravity)
+        defaults.set(false, forKey: DefaultsKey.notchAgentsGeminiCLI)
+        defaults.set(false, forKey: DefaultsKey.notchAgentsCline)
+        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .cursor], "Antigravity, Gemini CLI and Cline keep independent preferences")
         var installed = AgentUsageSnapshot(loaded: true)
         installed.cursorProjectsFound = true
         suite.expect(NotchAgentSupport.pageProviders(snapshot: installed, hasCodexAccounts: false, hasClaudeAccount: false,
@@ -3304,6 +3313,7 @@ enum NotchAgentTests {
 
         let keys = [DefaultsKey.notchAgentsEnabled, DefaultsKey.notchAgentsClaude, DefaultsKey.notchAgentsCodex,
                     DefaultsKey.notchAgentsOpenCode, DefaultsKey.notchAgentsCopilot, DefaultsKey.notchAgentsCursor,
+                    DefaultsKey.notchAgentsAntigravity, DefaultsKey.notchAgentsGeminiCLI, DefaultsKey.notchAgentsCline,
                     DefaultsKey.notchAgentsCardOrder, DefaultsKey.notchAgentsHiddenCards, DefaultsKey.notchAgentsPeriod,
                     DefaultsKey.notchAgentsLimitDisplay, DefaultsKey.notchAgentsLimitFocus, DefaultsKey.notchAgentsLiveActivity, DefaultsKey.notchAgentsReadout,
                     DefaultsKey.notchAgentsFinishAlert, DefaultsKey.notchAgentsFinishMinimum, DefaultsKey.notchAgentsLimitAlert,
@@ -3347,6 +3357,45 @@ enum NotchAgentTests {
         suite.expect(NotchAgentSupport.tiles(cards: NotchAgentCard.allCases, providers: [.cursor], snapshot: cursorHistory)
                         .map(\.card) == [.spend, .live, .trend, .models, .projects, .activity],
                      "recorded Cursor tokens enable history without offering plan limits or resets")
+        // Phase 4: Gemini/multi-vendor pricing, Local LLM parser & CSV export
+        suite.expect(AgentPricing.price(for: "gemini-4-neon-xhigh")?.input == 2.5
+                     && AgentPricing.price(for: "gemini-2.5-pro")?.output == 10
+                     && AgentPricing.price(for: "deepseek-r1")?.input == 0.55
+                     && AgentPricing.displayName("gemini-4-neon-xhigh") == "Gemini 4 Neon",
+                     "multi-vendor pricing resolves Gemini and DeepSeek models with clean display names")
+        let ollamaPayload = Data(#"{"models":[{"name":"qwen2.5-coder:14b","size":9000000000,"size_vram":8500000000,"details":{"parameter_size":"14B"}},{"name":"qwen2.5-coder:14b","size":9000000000,"size_vram":8500000000,"details":{"parameter_size":"14B"}}]}"#.utf8)
+        let localModels = LocalLLMMonitor.parseOllamaPS(ollamaPayload)
+        suite.expect(localModels.count == 1 && localModels[0].runtime == .ollama && localModels[0].parameterSize == "14B",
+                     "LocalLLMMonitor parses and deduplicates Ollama /api/ps responses cleanly")
+        let lmPayload = Data(#"{"data":[{"id":"llama-3.3-70b-instruct"},{"id":"llama-3.3-70b-instruct"}]}"#.utf8)
+        let lmModels = LocalLLMMonitor.parseLMStudioModels(lmPayload)
+        suite.expect(lmModels.count == 1 && lmModels.first?.runtime == .lmStudio,
+                     "LocalLLMMonitor parses and deduplicates LM Studio /v1/models responses cleanly")
+        let oversizedPayload = Data(repeating: 0x20, count: LocalLLMMonitor.maxResponseBytes + 1)
+        suite.expect(LocalLLMMonitor.parseOllamaPS(oversizedPayload).isEmpty
+                     && LocalLLMMonitor.parseLMStudioModels(oversizedPayload).isEmpty,
+                     "LocalLLMMonitor rejects responses larger than maxResponseBytes")
+        var exportSnap = AgentUsageSnapshot(loaded: true)
+        exportSnap.days = [AgentBucket(start: Date(timeIntervalSince1970: 1_790_000_000),
+                                       byProvider: [.antigravity: AgentTotals(tokens: AgentTokens(input: 100, output: 50), cost: 0.01, savings: 0.002, requests: 1),
+                                                    .cline: AgentTotals(tokens: AgentTokens(input: 10, output: 5), cost: .nan, savings: .infinity, requests: 1)])]
+        let csv = AgentUsageExporter.csv(from: exportSnap)
+        suite.expect(csv.contains("date,provider,requests")
+                     && csv.contains(",antigravity,1,100,0,0,50,0.010000,0.002000")
+                     && csv.contains(",cline,1,10,0,0,5,0.000000,0.000000")
+                     && !csv.contains("nan") && !csv.contains("inf"),
+                     "AgentUsageExporter formats RFC-4180 CSV usage rows and guards non-finite Doubles")
+        let settingsSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/UI/Settings/NotchAgentsSettings.swift",
+            encoding: .utf8)) ?? ""
+        suite.expect(settingsSource.contains("[claude, codex, opencode, copilot, cursor, antigravity, geminiCLI, cline].filter { $0 }.count <= 1"),
+                     "NotchAgentsSettings includes all 8 providers in the disable-last-provider predicate")
+        for language in AppLanguage.allCases {
+            let s = FeatureStrings.agentPanel(language)
+            suite.expect(!s.localModelsTitle.isEmpty && !s.exportCSVButton.isEmpty
+                   && !s.localModelsTitle.contains("\u{2014}"),
+                   "agent panel strings populated without em-dashes (\(language.rawValue))")
+        }
         let allProviders = AgentProvider.allCases
         let active = AgentLiveSession(id: "active", provider: .cursor, started: .now, lastActivity: .now,
                                       model: "", project: "demo", tokens: AgentTokens(), cost: 0)

@@ -37,6 +37,12 @@ final class FanControlHardware {
         let gpu: [SMCClient.Key]
     }
 
+    private struct BatteryLimitKeys {
+        let bclm: SMCClient.Key?
+        let ch0b: SMCClient.Key?
+        let ch0c: SMCClient.Key?
+    }
+
     private let client: SMCClient
     private var controlledFans: [Fan]?
     private var telemetryFans: [TelemetryFan]?
@@ -44,6 +50,7 @@ final class FanControlHardware {
     private var didDiscoverForceTestKey = false
     private var activeTargets: [Double] = []
     private var temperatureKeys: TemperatureKeys?
+    private var cachedBatteryLimitKeys: BatteryLimitKeys?
     private let temperaturePlatform = TemperatureSensorSelector.currentPlatform()
 
     init?() {
@@ -478,6 +485,88 @@ final class FanControlHardware {
     /// same discovery the control path uses, so "controllable" means the very
     /// keys a cooling write needs, not merely a reported fan count. Hardware
     /// does not change under a running process, so the answer is computed once.
+    // MARK: - Battery Charge Limit (BCLM on Intel / CH0B+CH0C on Apple Silicon)
+
+    private func discoverBatteryLimitKeys() -> BatteryLimitKeys {
+        if let cachedBatteryLimitKeys { return cachedBatteryLimitKeys }
+        func oneByteKey(_ name: String) -> SMCClient.Key? {
+            guard let key = client.key(named: name), key.dataSize == 1 else { return nil }
+            return key
+        }
+        let keys = BatteryLimitKeys(
+            bclm: oneByteKey("BCLM"),
+            ch0b: oneByteKey("CH0B"),
+            ch0c: oneByteKey("CH0C")
+        )
+        cachedBatteryLimitKeys = keys
+        return keys
+    }
+
+    func batteryChargeLimitStatus() -> BatteryChargeLimitPolicy.HardwareState {
+        let keys = discoverBatteryLimitKeys()
+        let hasBCLM = keys.bclm != nil
+        let hasInhibit = keys.ch0b != nil || keys.ch0c != nil
+        guard hasBCLM || hasInhibit else { return .unsupported }
+
+        let currentBCLM: Int? = keys.bclm.flatMap { client.readBytes($0)?.first.map(Int.init) }
+        let inhibited: Bool = {
+            if let ch0b = keys.ch0b, let b = client.readBytes(ch0b)?.first, b != 0 { return true }
+            if let ch0c = keys.ch0c, let c = client.readBytes(ch0c)?.first, c != 0 { return true }
+            return false
+        }()
+        return BatteryChargeLimitPolicy.HardwareState(
+            supported: true,
+            usesDirectBCLM: hasBCLM,
+            chargingInhibited: inhibited,
+            currentBCLM: currentBCLM,
+            succeeded: true
+        )
+    }
+
+    func applyBatteryChargeLimit(limitPercent: Int, inhibitCharging: Bool) -> BatteryChargeLimitPolicy.HardwareState {
+        let clamped = BatteryChargeLimitPolicy.sanitizedLimit(limitPercent)
+        let keys = discoverBatteryLimitKeys()
+
+        if let bclm = keys.bclm {
+            let targetByte = UInt8(clamped)
+            var allSucceeded = setByte(targetByte, for: bclm, attempts: 5)
+            // Keep BCLM and CH0B/CH0C mutually exclusive: clear any residual
+            // software charging inhibit when using hardware BCLM.
+            if let ch0b = keys.ch0b, let b = client.readBytes(ch0b)?.first, b != 0 {
+                let cleared = setByte(0x00, for: ch0b, attempts: 5)
+                allSucceeded = allSucceeded && cleared
+            }
+            if let ch0c = keys.ch0c, let c = client.readBytes(ch0c)?.first, c != 0 {
+                let cleared = setByte(0x00, for: ch0c, attempts: 5)
+                allSucceeded = allSucceeded && cleared
+            }
+            var state = batteryChargeLimitStatus()
+            let readbackMatches = state.currentBCLM == clamped && !state.chargingInhibited
+            state.succeeded = state.supported && allSucceeded && readbackMatches
+            return state
+        }
+
+        let inhibitKeys = [keys.ch0b, keys.ch0c].compactMap { $0 }
+        guard !inhibitKeys.isEmpty else { return .unsupported }
+
+        let inhibitByte = BatteryChargeLimitPolicy.appleSiliconInhibitByte(inhibited: inhibitCharging)
+        var allSucceeded = true
+        for key in inhibitKeys {
+            let wrote = setByte(inhibitByte, for: key, attempts: 5)
+            allSucceeded = allSucceeded && wrote
+        }
+        var state = batteryChargeLimitStatus()
+        let readbackMatches = inhibitKeys.allSatisfy { key in
+            client.readBytes(key)?.first == inhibitByte
+        } && state.chargingInhibited == inhibitCharging
+        state.succeeded = state.supported && allSucceeded && readbackMatches
+        return state
+    }
+
+    func restoreBatteryChargeLimit() -> BatteryChargeLimitPolicy.HardwareState {
+        applyBatteryChargeLimit(limitPercent: BatteryChargeLimitPolicy.maxLimit, inhibitCharging: false)
+    }
+
     static let hasControllableFan: Bool = {
         guard let hardware = FanControlHardware() else { return false }
         return (try? hardware.discoverControlledFans())?.isEmpty == false

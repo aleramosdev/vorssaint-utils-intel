@@ -26,6 +26,8 @@ enum NotchAccessorySupport {
         case .keyboard: return "keyboard"
         case .mouse: return "computermouse"
         case .trackpad: return "rectangle.and.hand.point.up.left"
+        case .gamepad: return "gamecontroller.fill"
+        case .ups: return "bolt.batteryblock.fill"
         case .device: return "dot.radiowaves.left.and.right"
         }
     }

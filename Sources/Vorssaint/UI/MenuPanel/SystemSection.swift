@@ -24,6 +24,7 @@ enum BreakdownKind {
 struct SystemSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
+    @ObservedObject private var thermalSampler = ThermalThrottleSampler.shared
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
     let showConnectedDevices: () -> Void
@@ -330,6 +331,25 @@ struct SystemSection: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                 }
+                if let thermal = thermalSampler.thermal, thermal.isThrottling {
+                    let thermalStrings = ThermalAndDiskHealthSupport.localizedStrings(for: l10n.language)
+                    HStack(spacing: 6) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(thermal.severity == .severe ? .red : .orange)
+                        Text(String(format: thermalStrings.thermalThrottlingFormat, thermal.cpuSpeedLimitPercent))
+                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(thermal.severity == .severe ? .red : .orange)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background((thermal.severity == .severe ? Color.red : Color.orange).opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+            }
+            .onAppear {
+                thermalSampler.refreshIfNeeded()
             }
         }
     }

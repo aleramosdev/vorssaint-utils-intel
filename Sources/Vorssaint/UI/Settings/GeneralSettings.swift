@@ -9,6 +9,7 @@ struct GeneralSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var appearance = AppAppearanceController.shared
     @ObservedObject private var hotkeys = HotkeyManager.shared
+    @ObservedObject private var workspaces = WorkspaceProfileService.shared
     // Seeded from the stored choice so the switch does not flash off while
     // the status read is still on its way.
     @State private var loginRegistration: LaunchAtLoginSupport.Registration =
@@ -16,12 +17,15 @@ struct GeneralSettings: View {
     @State private var loginError: String?
     @State private var loginPending = false
     @State private var loginRefreshID = UUID()
+    @State private var newWorkspaceName = ""
+    @State private var newWorkspaceSymbol = WorkspaceProfileSupport.presetSymbols[0]
     @AppStorage(DefaultsKey.hotkeyEnabled) private var hotkeyEnabled = true
     @AppStorage(DefaultsKey.suppressSupportUpdatePopup) private var suppressSupportPopup = false
 
     private var text: GeneralSettingsStrings { FeatureStrings.generalSettings(l10n.language) }
     private var appearanceStrings: AppearanceStrings { FeatureStrings.appearance(l10n.language) }
     private var feedbackStrings: FeedbackStrings { FeatureStrings.feedback(l10n.language) }
+    private var workspaceStrings: WorkspaceProfileStrings { FeatureStrings.workspaceProfiles(l10n.language) }
 
     var body: some View {
         ScrollView {
@@ -29,6 +33,7 @@ struct GeneralSettings: View {
                 Text(l10n.s.tabGeneral).font(.title2.bold())
                 basicsCard
                 appearanceCard
+                workspaceProfilesCard
                 if AppFeature.keepAwake.isAvailable {
                     shortcutCard
                 }
@@ -120,6 +125,95 @@ struct GeneralSettings: View {
                 .padding(.leading, settingsRowTextInset)
             }
 #endif
+        }
+    }
+
+    private var workspaceProfilesCard: some View {
+        SettingsCard(title: workspaceStrings.sectionTitle) {
+            Text(workspaceStrings.sectionCaption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(WorkspaceProfileSupport.presetSymbols, id: \.self) { symbol in
+                        Button {
+                            newWorkspaceSymbol = symbol
+                        } label: {
+                            Label(WorkspaceProfileSupport.symbolDisplayName(for: symbol), systemImage: symbol)
+                        }
+                    }
+                } label: {
+                    Image(systemName: newWorkspaceSymbol)
+                        .frame(width: 24, height: 22)
+                        .accessibilityLabel(WorkspaceProfileSupport.symbolDisplayName(for: newWorkspaceSymbol))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .frame(width: 34)
+
+                TextField(workspaceStrings.savePlaceholder, text: $newWorkspaceName)
+                    .textFieldStyle(.roundedBorder)
+
+                Button(workspaceStrings.saveButton) {
+                    workspaces.captureCurrentAsProfile(name: newWorkspaceName, symbolName: newWorkspaceSymbol)
+                    newWorkspaceName = ""
+                }
+                .buttonStyle(.borderedProminent)
+            }
+
+            if workspaces.profiles.isEmpty {
+                Text(workspaceStrings.emptyHint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Divider()
+                ForEach(workspaces.profiles) { profile in
+                    let isActive = workspaces.activeProfileID == profile.id
+                    let tags = WorkspaceProfileSupport.summaryTags(for: profile)
+                    HStack(spacing: 10) {
+                        Image(systemName: profile.symbolName)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(isActive ? Color.accentColor : .secondary)
+                            .frame(width: 22)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(profile.name)
+                                    .font(.system(size: 13, weight: .medium))
+                                if isActive {
+                                    Text(workspaceStrings.activeBadge)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1)
+                                        .background(Capsule().fill(Color.accentColor.opacity(0.16)))
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                            if !tags.isEmpty {
+                                Text(tags.joined(separator: " · "))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        Button(workspaceStrings.applyButton) {
+                            workspaces.apply(profile)
+                        }
+                        .controlSize(.small)
+                        Button {
+                            workspaces.delete(id: profile.id)
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                        .help(workspaceStrings.deleteTooltip)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
         }
     }
 

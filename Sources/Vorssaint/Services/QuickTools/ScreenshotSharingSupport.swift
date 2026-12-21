@@ -62,9 +62,17 @@ struct ScreenshotShareResponse: Decodable {
 }
 
 enum ScreenshotSharingSupport {
+    static func hasConfiguredEndpoint(in defaults: UserDefaults = .standard) -> Bool {
+        endpoint(
+            bundleIdentifier: Bundle.main.bundleIdentifier,
+            developerOverride: defaults.string(forKey: DefaultsKey.screenshotSharingDeveloperEndpoint)
+        ) != nil
+    }
+
     static func uploadShortcutEnabled(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: DefaultsKey.screenshotUploadShortcutEnabled)
             && defaults.bool(forKey: DefaultsKey.screenshotSharingEnabled)
+            && hasConfiguredEndpoint(in: defaults)
     }
 
     static func retainsLatestCapture(in defaults: UserDefaults = .standard) -> Bool {
@@ -81,13 +89,15 @@ enum ScreenshotSharingSupport {
         return true
     }
 
-    static let productionEndpoint = URL(string: "https://screenshots.vorssaint.com")!
-    static let developerBundleIdentifier = "com.vorssaint.utils.dev"
+    /// Vorssaint Utils Intel ships strictly local-first with no default remote upload server.
+    /// Temporary link uploads work only when the user explicitly configures a
+    /// self-hosted HTTPS endpoint.
+    static let productionEndpoint: URL? = nil
+    static let developerBundleIdentifier = "dev.aleramos.vorssaint-utils-intel.dev"
     static let maximumUploadBytes = 25 * 1_024 * 1_024
 
-    static func endpoint(bundleIdentifier: String?, developerOverride: String?) -> URL {
-        guard bundleIdentifier == developerBundleIdentifier,
-              let developerOverride,
+    static func endpoint(bundleIdentifier: String?, developerOverride: String?) -> URL? {
+        guard let developerOverride,
               let candidate = sanitizedEndpoint(developerOverride)
         else { return productionEndpoint }
         return candidate

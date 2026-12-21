@@ -26,6 +26,7 @@ struct MetricsTests {
                 SystemMonitorCPUTests.run(suite)
                 SystemMonitorPlanTests.run(suite)
                 SystemSectionBreakdownTests.run(suite)
+                PeripheralAndDiscoveryRegressionTests.run(suite)
             }),
             ("clipboard", {
                 ClipboardFeatureTests.run(suite)
@@ -177,6 +178,24 @@ struct MetricsTests {
                 BrightnessStepTests.run(suite)
                 BrightnessKeyRoutingTests.run(suite)
             }),
+            ("display-studio", {
+                DisplayStudioTests.run(suite)
+            }),
+            ("tactile-audio", {
+                TactileAudioTests.run(suite)
+            }),
+            ("battery-charge-limit", {
+                BatteryChargeLimitTests.run(suite)
+            }),
+            ("thermal-disk-health", {
+                ThermalAndDiskHealthTests.run(suite)
+            }),
+            ("menubar-organizer", {
+                MenuBarOrganizerTests.run(suite)
+            }),
+            ("workspace-profiles", {
+                WorkspaceProfileTests.run(suite)
+            }),
             ("speaker-volume", {
                 DisplaySpeakerVolumeTests.run(suite)
                 MonitorVolumeKeySettingsTests.run(suite)
@@ -296,5 +315,86 @@ struct MetricsTests {
             suite.run(name, body)
         }
         suite.finish()
+    }
+}
+
+private enum PeripheralAndDiscoveryRegressionTests {
+    static func run(_ suite: TestSuite) {
+        // Word-boundary UPS classification: must match real UPS names without false-matching
+        // unrelated words containing "ups" ("groups", "setups", "cups", "popups").
+        for upsName in ["APC Back-UPS 600", "Smart-UPS 1500", "Eaton UPS", "CyberPower CP1500"] {
+            suite.expect(PeripheralBatterySupport.kind(product: upsName,
+                                                       primaryUsagePage: nil,
+                                                       primaryUsage: nil,
+                                                       usagePairs: []) == .ups,
+                         "UPS word-boundary classifier recognizes \(upsName)")
+        }
+        for nonUPSName in ["My Groups Accessory", "Desk Setups Hub", "Coffee Cups Warmer", "Popups Blocker"] {
+            suite.expect(PeripheralBatterySupport.kind(product: nonUPSName,
+                                                       primaryUsagePage: nil,
+                                                       primaryUsage: nil,
+                                                       usagePairs: []) == .device,
+                         "UPS word-boundary classifier does not misclassify \(nonUPSName)")
+        }
+
+        // Apple Continuity proximity packet header validation (bytes[1] >= 0x19 && bytes[2] == 0x01)
+        let shortLengthPacket = Data([0x4C, 0x00, 0x07, 0x10, 0x01, 0x0E, 0x20, 0x00, 0x98, 0x57, 0x00])
+        suite.expect(PeripheralBatterySupport.parseAppleProximityPacket(shortLengthPacket) == nil,
+                     "Apple Continuity decoder rejects proximity packet with length byte < 0x19")
+        let wrongSubtypePacket = Data([0x4C, 0x00, 0x07, 0x19, 0x02, 0x0E, 0x20, 0x00, 0x98, 0x57, 0x00])
+        suite.expect(PeripheralBatterySupport.parseAppleProximityPacket(wrongSubtypePacket) == nil,
+                     "Apple Continuity decoder rejects proximity packet with subtype byte != 0x01")
+        let validPacket = Data([0x4C, 0x00, 0x07, 0x19, 0x01, 0x0E, 0x20, 0x00, 0x98, 0x57, 0x00])
+        suite.expect(PeripheralBatterySupport.parseAppleProximityPacket(validPacket)?.lowestPercent == 70,
+                     "Apple Continuity decoder accepts valid proximity packet with length >= 0x19 and subtype 0x01")
+
+        // PeripheralBatterySampler.uniqueDevices merges isCharging and non-empty components
+        let hidAirPods = PeripheralBatteryDevice(
+            id: "SerialNumber:AP1",
+            name: "AirPods Pro",
+            percent: 82,
+            kind: .audio,
+            isCharging: true,
+            components: []
+        )
+        let btAirPods = PeripheralBatteryDevice(
+            id: "Bluetooth:AA:BB:CC:DD:EE:FF",
+            name: "AirPods Pro",
+            percent: 80,
+            kind: .audio,
+            isCharging: false,
+            components: [
+                BatteryComponentReading(label: "L", percent: 80, isCharging: true),
+                BatteryComponentReading(label: "R", percent: 85, isCharging: false),
+            ]
+        )
+        let merged = PeripheralBatterySampler.uniqueDevices(from: [hidAirPods, btAirPods])
+        suite.expect(merged.count == 1
+                     && merged[0].isCharging == true
+                     && merged[0].components.count == 2
+                     && merged[0].components[0].isCharging == true,
+                     "uniqueDevices merges isCharging and non-empty components across duplicate sources")
+
+        // iOS UDID validation: reject leading/trailing hyphens and >64 chars
+        let udidInput = """
+        -00008110001234567890 (USB)
+        00008110001234567890- (USB)
+        \(String(repeating: "a", count: 65)) (USB)
+        00008110-0012345678901234 (Network)
+        00008110-0012345678901234 (USB)
+        """
+        let parsedUDIDs = IOSDeviceBatterySampler.parseDeviceIDs(udidInput)
+        suite.expect(parsedUDIDs == [IOSDeviceBatterySampler.DiscoveredUDID(udid: "00008110-0012345678901234", isNetwork: false)],
+                     "parseDeviceIDs rejects leading/trailing hyphens and >64-char UDIDs while preferring USB")
+
+        // Bonjour Wi-Fi device count parser
+        let bonjourOutput = """
+        Timestamp     A/R    Flags  if Domain               Service Type         Instance Name
+        12:00:00.000  Add        2   4 local.               _apple-mobdev2._tcp. aa:bb:cc:dd:ee:ff@fe80::1
+        12:00:00.100  Add        2   4 local.               _apple-mobdev2._tcp. aa:bb:cc:dd:ee:ff@fe80::1
+        12:00:00.200  Add        2   4 local.               _apple-mobdev2._tcp. 11:22:33:44:55:66@fe80::2
+        """
+        suite.expect(IOSDeviceBatterySampler.parseBonjourWiFiDeviceCount(bonjourOutput) == 2,
+                     "Bonjour Wi-Fi parser counts unique _apple-mobdev2._tcp instances")
     }
 }

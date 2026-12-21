@@ -146,11 +146,12 @@ if [[ -n "$SYNC_REF" ]]; then
     echo "▸ Merging $SYNC_REF into current branch…"
     if ! git merge --no-edit -X patience "$SYNC_REF" -m "chore(sync): sync upstream $SYNC_REF with Universal 2 support" 2>/dev/null; then
         echo "⚠️ Merge notice: resolving conflicts in build/workflow/version files…"
-        # Always keep our custom DMG packager, sync/installer scripts, workflows, and fork README.
+        # Always keep our custom DMG packager, sync/installer scripts, workflows, fork README,
+        # and Info.plist (so upstream never overwrites our independent bundle ID/executable/URL schemes).
         # Do NOT blindly keep build.sh so new upstream targets/tests trigger explicit review.
-        git checkout --ours Tools/make-dmg.sh Tools/sync-and-release.sh Tools/install.sh .github/workflows/ README.md 2>/dev/null || true
-        # Take upstream CHANGELOG, Info.plist, and SwitcherModelFeatureTests before version alignment below
-        git checkout --theirs CHANGELOG.md Resources/Info.plist Tests/SwitcherModelFeatureTests.swift 2>/dev/null || true
+        git checkout --ours Tools/make-dmg.sh Tools/sync-and-release.sh Tools/install.sh .github/workflows/ README.md Resources/Info.plist 2>/dev/null || true
+        # Take upstream CHANGELOG and SwitcherModelFeatureTests before version alignment below
+        git checkout --theirs CHANGELOG.md Tests/SwitcherModelFeatureTests.swift 2>/dev/null || true
         git add Tools/make-dmg.sh Tools/sync-and-release.sh Tools/install.sh .github/workflows/ README.md CHANGELOG.md Resources/Info.plist Tests/SwitcherModelFeatureTests.swift 2>/dev/null || true
 
         UNRESOLVED=$(git diff --name-only --diff-filter=U || true)
@@ -204,15 +205,16 @@ echo "▸ Compiling Universal 2 binaries (Apple Silicon & Intel)..."
 
 # 6. Verify Fat Binaries
 echo "▸ Verifying Universal 2 architecture..."
-lipo -info build/Vorssaint | grep -q "x86_64" && lipo -info build/Vorssaint | grep -q "arm64"
-lipo -info build/VorssaintFinderNewFile | grep -q "x86_64" && lipo -info build/VorssaintFinderNewFile | grep -q "arm64"
-lipo -info build/com.vorssaint.utils.fan-control | grep -q "x86_64" && lipo -info build/com.vorssaint.utils.fan-control | grep -q "arm64"
-lipo -info build/libVorssaintNowPlaying.dylib | grep -q "x86_64" && lipo -info build/libVorssaintNowPlaying.dylib | grep -q "arm64"
+lipo -info build/VorssaintUtilsIntel | grep -q "x86_64" && lipo -info build/VorssaintUtilsIntel | grep -q "arm64"
+lipo -info build/VorssaintUtilsIntelFinderNewFile | grep -q "x86_64" && lipo -info build/VorssaintUtilsIntelFinderNewFile | grep -q "arm64"
+lipo -info build/VorssaintUtilsIntelWidgets | grep -q "x86_64" && lipo -info build/VorssaintUtilsIntelWidgets | grep -q "arm64"
+lipo -info build/dev.aleramos.vorssaint-utils-intel.fan-control | grep -q "x86_64" && lipo -info build/dev.aleramos.vorssaint-utils-intel.fan-control | grep -q "arm64"
+lipo -info build/libVorssaintUtilsIntelNowPlaying.dylib | grep -q "x86_64" && lipo -info build/libVorssaintUtilsIntelNowPlaying.dylib | grep -q "arm64"
 echo "✓ All binaries confirmed as Universal 2 (arm64 + x86_64)."
 
 # 7. Runtime Selftest
 echo "▸ Running runtime selftest…"
-./build/Vorssaint --selftest
+./build/VorssaintUtilsIntel --selftest
 echo "✓ Runtime selftest passed."
 
 # 8. Unit Tests
@@ -224,15 +226,15 @@ echo "✓ Unit tests passed."
 NOTARIZED=false
 if [[ -f "Tools/notarize.sh" && -n "${NOTARY_API_KEY_P8:-}" && -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" ]]; then
     echo "▸ Notarizing staged app bundle…"
-    ./Tools/notarize.sh build/stage/Vorssaint.app
+    ./Tools/notarize.sh "build/stage/Vorssaint Utils Intel.app"
 fi
 
 echo "▸ Packaging DMG installer…"
 ./Tools/make-dmg.sh
-if [[ -f "dist/Vorssaint-${VERSION}.dmg" ]]; then
-    DMG_PATH="dist/Vorssaint-${VERSION}.dmg"
+if [[ -f "dist/VorssaintUtilsIntel-${VERSION}.dmg" ]]; then
+    DMG_PATH="dist/VorssaintUtilsIntel-${VERSION}.dmg"
 else
-    DMG_PATH=$(ls -t dist/Vorssaint-*.dmg 2>/dev/null | head -1 || true)
+    DMG_PATH=$(ls -t dist/VorssaintUtilsIntel-*.dmg 2>/dev/null | head -1 || true)
 fi
 if [[ -z "$DMG_PATH" || ! -f "$DMG_PATH" ]]; then
     echo "❌ DMG file not found in dist/" >&2
@@ -253,7 +255,7 @@ fi
 
 # 10. Push commits and single tag to Origin (do NOT use --tags to avoid ancient tag conflicts)
 echo "▸ Updating git tag: $TAG…"
-git tag -fa "$TAG" -m "Vorssaint Utils $TAG (Universal Apple Silicon & Intel)"
+git tag -fa "$TAG" -m "Vorssaint Utils Intel $TAG (Universal Apple Silicon & Intel)"
 
 if [[ -n "${GITHUB_ACTIONS:-}" && -n "${GH_TOKEN:-}" ]]; then
     echo "▸ Pushing commits and tag $TAG to origin…"
@@ -284,19 +286,19 @@ Community builds without a paid Apple Developer ID are not Apple-notarized. Use 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/aleramosdev/vorssaint-utils-intel/main/Tools/install.sh | zsh -s -- --stable-signing
 ```
-Or if installing manually from the `.dmg`, drag **Vorssaint.app** to **Applications**, try opening it once, and approve it in **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/Vorssaint.app`).
+Or if installing manually from the `.dmg`, drag **Vorssaint Utils Intel.app** to **Applications**, try opening it once, and approve it in **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine "/Applications/Vorssaint Utils Intel.app"`).
 NOTE
 )
 fi
 
 RELEASE_NOTES=$(cat <<EOF
-### 🚀 Vorssaint Utils $TAG — Universal 2 Edition (Apple Silicon & Intel)
+### 🚀 Vorssaint Utils Intel $TAG — Universal 2 Edition (Apple Silicon & Intel)
 
-Native Universal 2 build for **Apple Silicon** (\`arm64\`) and **Intel** (\`x86_64\`) Macs, synced with upstream [\`$UPSTREAM_REPO\`](https://github.com/$UPSTREAM_REPO) (\`${LATEST_UPSTREAM_TAG:-latest}\`).
-*Versão nativa Universal 2 para Macs **Apple Silicon** (\`arm64\`) e **Intel** (\`x86_64\`), sincronizada com o projeto upstream.*
+Independent GPL-3.0 Universal 2 build for **Apple Silicon** (\`arm64\`) and **Intel** (\`x86_64\`) Macs, forked from [\`$UPSTREAM_REPO\`](https://github.com/$UPSTREAM_REPO) (\`${LATEST_UPSTREAM_TAG:-latest}\`).
+*Versão independente Universal 2 para Macs **Apple Silicon** (\`arm64\`) e **Intel** (\`x86_64\`), fork GPL-3.0 do projeto upstream.*
 
 #### Highlights / Destaques
-- **Universal 2 Binaries:** Native dual-slice \`arm64\` + \`x86_64\` binaries for the app, Finder New File extension (\`VorssaintFinderNewFile.appex\`), Fan Control helper, and Now Playing adapter, shipped with SHA-256 checksum verification (\`Vorssaint-${VERSION}.dmg.sha256\`).
+- **Universal 2 Binaries:** Native dual-slice \`arm64\` + \`x86_64\` binaries for Vorssaint Utils Intel (\`dev.aleramos.vorssaint-utils-intel\`), Finder New File extension (\`VorssaintUtilsIntelFinderNewFile.appex\`), Desktop Widgets (\`VorssaintUtilsIntelWidgets.appex\`), Fan Control helper, and Now Playing adapter, shipped with SHA-256 checksum verification (\`VorssaintUtilsIntel-${VERSION}.dmg.sha256\`).
 - **Intel Hardware & Reliability Fixes:** Unified Intel CPU/GPU SMC temperature discovery in System Monitor, \`--sensors\`, and Fan Control (\`TC0C\`–\`TCFC\`, \`TC0D\`–\`TC3D\`, \`TC0P\`, \`TCGC\`, \`TG*\`), dynamic local/Developer ID XPC signing for Fan Control helper, fixed x86_64 Lock Screen Dynamic Island space-level call, and improved non-admin Clamshell sudoers diagnostics.
 - **Intel Package Management (Homebrew & MacPorts) + Stable Installer:** Native MacPorts (\`/opt/local/bin/port\`) support with Requested/All/Outdated/Cleanup filters, dependency inspection, shell PATH setup and auto-refresh for Intel Macs where Homebrew is unavailable; automatic Homebrew protection for blocked Intel source builds; Recommended/Optional update badges; and \`Tools/install.sh --stable-signing\` (including nested Finder extension re-signing) to preserve macOS permissions across upgrades.
 - **Dynamic Island & UX Enhancements:** Camera/microphone privacy dots, Quiet Hours for passive notices, local Claude Code live hooks (sessions, approvals, plans & questions on \`127.0.0.1:47615\`), 1–95% typeable Keep Awake battery limit, smooth in-place Audio Priority drag reordering, Uninstaller footer polish, Window Edge Snap race fix, and optional post-update support popup suppression.

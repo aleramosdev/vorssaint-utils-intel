@@ -73,6 +73,9 @@ enum DisplaySpeakerVolumeTests {
     }
     /// Exercise the production DDC send loop with one simulated I2C endpoint and no delays.
     final class DDCWriter {
+        enum DDCTransport {
+            static func withSerializedBus<T>(for id: UInt32, work: () -> T) -> T { work() }
+        }
         enum BrightnessBridge {
             static let writeI2C: ((CFTypeRef, UInt32, UInt32, UnsafeMutableRawPointer, UInt32) -> Int32)? = {
                 service, _, _, bytes, count in

@@ -18,15 +18,19 @@ enum UpdateInstallerSupport {
     }
 
     /// The installer: waits for the app to exit, verifies and mounts the DMG,
-    /// stages and verifies the new bundle, swaps it in and relaunches.
+    /// stages and verifies the new bundle, stabilizes its local signing
+    /// identity when installing a community ad-hoc build (so macOS keeps
+    /// Accessibility, Screen Recording and Automation grants across updates),
+    /// swaps it in and relaunches.
     /// Arguments: $1 app path, $2 dmg path, $3 pid to wait for,
     /// $4 result marker path, $5 uid to relaunch as (used when running as
     /// root, where a plain `open` could launch the app as root), $6 expected
-    /// version from the trusted release tag.
+    /// version from the trusted release tag, $7 optional expected SHA-256 hex
+    /// digest of the DMG.
     static func installerScript() -> String {
         """
         #!/bin/sh
-        APP="$1"; DMG="$2"; PID="$3"; RESULT="$4"; ASUSER="$5"; EXPECTED_VERSION="$6"
+        APP="$1"; DMG="$2"; PID="$3"; RESULT="$4"; ASUSER="$5"; EXPECTED_VERSION="$6"; EXPECTED_SHA256="$7"
         SCRIPT="$0"
         # Write-ahead markers go to a progress file; only a FINISHED run
         # promotes it to the real marker. The app may relaunch while this
@@ -61,7 +65,94 @@ enum UpdateInstallerSupport {
             fi
             /usr/bin/open "$1"
         }
+        run_as_user() {
+            if running_as_root && [ -n "$ASUSER" ]; then
+                /usr/bin/sudo -n -u "#$ASUSER" /bin/sh -c "$1" sign-helper "$2"
+            else
+                /bin/sh -c "$1" sign-helper "$2"
+            fi
+        }
+        stabilize_local_signature() {
+            TARGET_BUNDLE="$1"
+            if running_as_root && [ -n "$ASUSER" ]; then
+                /usr/sbin/chown -R "$ASUSER" "$TARGET_BUNDLE" 2>/dev/null || true
+            fi
+            SIGN_HELPER='
+                BUNDLE="$1"
+                IDENTITY="Vorssaint Utils Intel Signing"
+                KCPASS="vorssaint-utils-intel-signing"
+                KC="$HOME/Library/Keychains/vorssaint-utils-intel-signing.keychain-db"
+                can_sign() {
+                    /usr/bin/security unlock-keychain -p "$KCPASS" "$KC" 2>/dev/null || true
+                    PROBE="$(/usr/bin/mktemp)" || return 1
+                    /bin/cp /bin/echo "$PROBE" 2>/dev/null || { /bin/rm -f "$PROBE"; return 1; }
+                    /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$IDENTITY" "$PROBE" >/dev/null 2>&1
+                    RC=$?
+                    /bin/rm -f "$PROBE"
+                    return $RC
+                }
+                ensure_identity() {
+                    can_sign && return 0
+                    WORK="$(/usr/bin/mktemp -d)" || return 1
+                    /usr/bin/openssl req -x509 -newkey rsa:2048 -keyout "$WORK/key.pem" -out "$WORK/cert.pem" \
+                        -days 3650 -nodes -subj "/CN=$IDENTITY/O=Vorssaint Utils Intel" \
+                        -addext "keyUsage=critical,digitalSignature" \
+                        -addext "extendedKeyUsage=critical,codeSigning" \
+                        -addext "basicConstraints=critical,CA:false" >/dev/null 2>&1 || { /bin/rm -rf "$WORK"; return 1; }
+                    /usr/bin/openssl pkcs12 -export -inkey "$WORK/key.pem" -in "$WORK/cert.pem" \
+                        -out "$WORK/id.p12" -passout "pass:$KCPASS" -name "$IDENTITY" \
+                        -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 >/dev/null 2>&1 || { /bin/rm -rf "$WORK"; return 1; }
+                    /usr/bin/security delete-keychain "$KC" >/dev/null 2>&1 || true
+                    /usr/bin/security create-keychain -p "$KCPASS" "$KC" >/dev/null 2>&1 || { /bin/rm -rf "$WORK"; return 1; }
+                    /usr/bin/security set-keychain-settings "$KC" >/dev/null 2>&1 || true
+                    /usr/bin/security unlock-keychain -p "$KCPASS" "$KC" >/dev/null 2>&1 || { /bin/rm -rf "$WORK"; return 1; }
+                    /usr/bin/security import "$WORK/id.p12" -k "$KC" -P "$KCPASS" -T /usr/bin/codesign >/dev/null 2>&1 || { /bin/rm -rf "$WORK"; return 1; }
+                    /usr/bin/security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCPASS" "$KC" >/dev/null 2>&1 || true
+                    {
+                        /usr/bin/printf "%s\\0" "$KC"
+                        /usr/bin/security list-keychains -d user | /usr/bin/tr -d "\\"" | /usr/bin/sed "s/^[[:space:]]*//" | while IFS= read -r LINE; do
+                            [ -n "$LINE" ] && [ "$LINE" != "$KC" ] && /usr/bin/printf "%s\\0" "$LINE"
+                        done
+                    } | /usr/bin/xargs -0 /usr/bin/security list-keychains -d user -s >/dev/null 2>&1 || true
+                    /bin/rm -rf "$WORK"
+                    can_sign
+                }
+                ensure_identity || exit 1
+                /usr/bin/xattr -cr "$BUNDLE" 2>/dev/null || true
+                for EXT in "$BUNDLE/Contents/PlugIns/"*.appex; do
+                    [ -d "$EXT" ] || continue
+                    ENT="$EXT/Contents/Resources/Signing.entitlements"
+                    if [ -f "$ENT" ]; then
+                        /usr/bin/codesign --force --strip-disallowed-xattrs --entitlements "$ENT" --sign "$IDENTITY" "$EXT" >/dev/null 2>&1 || exit 1
+                    else
+                        /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$IDENTITY" "$EXT" >/dev/null 2>&1 || exit 1
+                    fi
+                done
+                HELPER="$BUNDLE/Contents/Library/LaunchServices/dev.aleramos.vorssaint-utils-intel.fan-control"
+                ADAPTER="$BUNDLE/Contents/Frameworks/libVorssaintUtilsIntelNowPlaying.dylib"
+                if [ -f "$HELPER" ]; then
+                    /usr/bin/codesign --force --strip-disallowed-xattrs --identifier "dev.aleramos.vorssaint-utils-intel.fan-control" --sign "$IDENTITY" "$HELPER" >/dev/null 2>&1 || exit 1
+                fi
+                if [ -f "$ADAPTER" ]; then
+                    /usr/bin/codesign --force --strip-disallowed-xattrs --identifier "dev.aleramos.vorssaint-utils-intel.now-playing" --sign "$IDENTITY" "$ADAPTER" >/dev/null 2>&1 || exit 1
+                fi
+                /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$IDENTITY" "$BUNDLE" >/dev/null 2>&1 || exit 1
+                /usr/bin/codesign --verify --deep --strict "$BUNDLE" >/dev/null 2>&1
+            '
+            run_as_user "$SIGN_HELPER" "$TARGET_BUNDLE"
+        }
         while kill -0 "$PID" 2>/dev/null; do sleep 0.3; done
+        if [ -n "$EXPECTED_SHA256" ]; then
+            note fail-sha256
+            ACTUAL_SHA256="$(/usr/bin/shasum -a 256 "$DMG" 2>/dev/null | /usr/bin/awk '{print $1}')"
+            if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+                /bin/rm -f "$DMG"
+                finalize
+                relaunch "$APP"
+                cleanup_script
+                exit 1
+            fi
+        fi
         note fail-dmg-verify
         DMG_VERIFY_REQ='anchor apple generic and certificate leaf[subject.OU] = "3D485NHW29"'
         DMG_VERIFIED=0
@@ -127,19 +218,32 @@ enum UpdateInstallerSupport {
                     elif /usr/sbin/spctl -a -t exec "$STAGE" >/dev/null 2>&1; then
                         GATEKEEPER_OK=1
                     fi
-                    VERIFY_REQ='identifier "com.vorssaint.utils" and anchor apple generic and certificate leaf[subject.OU] = "3D485NHW29"'
+                    VERIFY_REQ='identifier "dev.aleramos.vorssaint-utils-intel" and anchor apple generic'
                     note fail-verify
                     APP_VERIFIED=0
+                    IS_DEVELOPER_ID=0
                     if /usr/bin/codesign -v --deep --strict -R="$VERIFY_REQ" "$STAGE" 2>/dev/null \
                         && [ "$GATEKEEPER_OK" = 1 ]; then
                         APP_VERIFIED=1
+                        IS_DEVELOPER_ID=1
                     elif /usr/bin/codesign -v --deep --strict "$STAGE" 2>/dev/null; then
                         STAGE_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$STAGE/Contents/Info.plist" 2>/dev/null)"
-                        if [ "$STAGE_ID" = "com.vorssaint.utils" ]; then
+                        if [ "$STAGE_ID" = "dev.aleramos.vorssaint-utils-intel" ]; then
                             APP_VERIFIED=1
                         fi
                     fi
                     if [ "$APP_VERIFIED" = 1 ]; then
+                        # Community ad-hoc builds have a new CDHash on every release,
+                        # which resets macOS TCC grants. Re-sign inside-out with the
+                        # persistent local identity before swapping so permissions
+                        # survive updates; fall back cleanly if unavailable.
+                        if [ "$IS_DEVELOPER_ID" = 0 ]; then
+                            if ! stabilize_local_signature "$STAGE"; then
+                                /bin/rm -rf "$STAGE"
+                                /usr/bin/ditto "$SRC" "$STAGE" 2>/dev/null
+                                /usr/bin/xattr -cr "$STAGE" 2>/dev/null
+                            fi
+                        fi
                         note fail-swap
                         # The backup name is unique per run: after an elevated
                         # install the old bundle is root-owned, a later user-run
@@ -160,6 +264,9 @@ enum UpdateInstallerSupport {
                             fi
                             /bin/rm -rf "$BACKUP"
                             /usr/bin/xattr -cr "$DEST" 2>/dev/null
+                            if [ -d "$DEST/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" ]; then
+                                run_as_user '/usr/bin/pluginkit -a "$1" >/dev/null 2>&1 || true' "$DEST/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex"
+                            fi
                             # If the bundle was renamed, remove the old-named one.
                             # This happens only after the new bundle is in place.
                             [ "$DEST" != "$APP" ] && /bin/rm -rf "$APP"
@@ -199,9 +306,10 @@ enum UpdateInstallerSupport {
                                        pid: Int32,
                                        resultPath: String,
                                        uid: uid_t,
-                                       expectedVersion: String) -> String {
+                                       expectedVersion: String,
+                                       expectedSHA256: String? = nil) -> String {
         let script = shellSingleQuoted(installerScript())
-        let args = [appPath, dmgPath, "\(pid)", resultPath, "\(uid)", expectedVersion]
+        let args = [appPath, dmgPath, "\(pid)", resultPath, "\(uid)", expectedVersion, expectedSHA256 ?? ""]
             .map(shellSingleQuoted)
             .joined(separator: " ")
         return DetachedProcess.detachedShellCommand(

@@ -102,7 +102,7 @@ enum UninstallerFlowTests {
         static func signingIdentity(in url: URL, requireValidSignature: Bool) -> (teamIDs: Set<String>, groupIDs: Set<String>) { ([], []) }
         static func exclusiveGroupIDs(_ ids: Set<String>, selectedURL: URL, knownApplications: [URL]) -> Set<String> { [] }
         static var collects = 0
-        static func collect(appURL: URL, primaryBundleID: String, exclusiveBundleIDs: Set<String>, teamIDs: Set<String>, exclusiveGroupIDs: Set<String>, cancellation: UninstallerSupport.ScanCancellation) -> [Leftover] {
+        static func collect(appURL: URL, primaryBundleID: String, exclusiveBundleIDs: Set<String>, otherInstalledBundleIDs: Set<String> = [], teamIDs: Set<String>, exclusiveGroupIDs: Set<String>, cancellation: UninstallerSupport.ScanCancellation) -> [Leftover] {
             collects += 1
             return [Leftover(url: appURL)]
         }

@@ -135,7 +135,7 @@ enum SettingsDirectory {
         // Monitor keeps its tool rows, such as Fan Control, beside it.
         let core = essentials.items.filter { item in
             switch item.id {
-            case .page(.general), .page(.features),
+            case .page(.general), .page(.features), .page(.widgets),
                  .setting(.panelConfiguration): return true
             default: return item.destination.page == .monitor
             }
@@ -152,7 +152,7 @@ enum SettingsDirectory {
                 && item.destination.sectionAnchor != .panelConfiguration
         }
         let energy: [SettingsSidebarItem] = essentials.items.filter {
-            $0.destination.page == .energy
+            $0.destination.page == .energy || $0.destination.page == .displayStudio
         }
         func rows(_ id: Int) -> [SettingsSidebarItem] {
             grouped.first(where: { $0.id == id })?.items ?? []
@@ -209,7 +209,11 @@ enum SettingsDirectory {
                 .general, sectionAnchor: .panelConfiguration),
             title: s.menuBarSection, icon: "menubar.rectangle",
             keywords: [s.showMenuBarIcon, FeatureStrings.generalSettings(language).menuBarIconTitle,
-                       FeatureStrings.generalSettings(language).iconMissingTitle, "SF Symbols"]))
+                       FeatureStrings.generalSettings(language).iconMissingTitle,
+                       FeatureStrings.menuBarOrganizer(language).cardTitle,
+                       FeatureStrings.menuBarOrganizer(language).enableToggle,
+                       FeatureStrings.menuBarOrganizer(language).autoCollapseLabel,
+                       "SF Symbols"]))
         items.append(SettingsSearchSupport.scrollingScreenshotItem(language: language))
         items.append(SettingsSearchSupport.qrScanItem(s))
         let alerts = FeatureStrings.monitorAlerts(language)
@@ -337,6 +341,7 @@ enum SettingsDirectory {
                                        keywords: [s.launchAtLogin, s.languageLabel,
                                                   FeatureStrings.appearance(language).label,
                                                   FeatureStrings.appearance(language).dark,
+                                                  FeatureStrings.workspaceProfiles(language).sectionTitle,
                                                   FeatureStrings.feedback(language).sectionTitle,
                                                   notchExtras.suppressSupportPopupTitle] + liquidGlass,
                                        // The first title of each feature places its sidebar row,
@@ -380,7 +385,10 @@ enum SettingsDirectory {
                                               when: state.on(DefaultsKey.clamshellPreferred)),
                                         .init([s.keepAwakeMouseJiggleInterval], feature: .keepAwake,
                                               when: state.on(DefaultsKey.keepAwakeMouseJiggleEnabled)),
-                                        .init([s.batteryDisableBelow], feature: .keepAwake, when: state.hardware.battery),
+                                        .init([s.batteryDisableBelow,
+                                               FeatureStrings.batteryChargeLimit(language).cardTitle,
+                                               FeatureStrings.batteryChargeLimit(language).enableToggle],
+                                              feature: .keepAwake, when: state.hardware.battery),
                                         .init([brightness.keyStep, brightness.keyStepHalf, brightness.keyStepQuarter,
                                                brightness.keysToggle, brightness.displayBrightnessShortcuts, brightness.volumeToggle],
                                               feature: .brightness, when: state.on(DefaultsKey.brightnessControlEnabled)),
@@ -395,6 +403,29 @@ enum SettingsDirectory {
                                         .init([bluetooth.restoreToggle], feature: .bluetoothSleep,
                                               when: state.hardware.bluetoothSleep && state.on(DefaultsKey.bluetoothSleepEnabled)),
                                        ]),
+                SettingsDirectoryItem(page: .displayStudio,
+                                       title: FeatureStrings.displayStudio(language).pageTitle,
+                                       icon: "display.2",
+                                       keywords: [
+                                        FeatureStrings.displayStudio(language).resolutionSection,
+                                        FeatureStrings.displayStudio(language).ddcSection,
+                                        FeatureStrings.displayStudio(language).edidOverrideSection,
+                                        FeatureStrings.displayStudio(language).virtualCreateSection,
+                                        FeatureStrings.displayStudio(language).virtualActiveSection,
+                                        FeatureStrings.displayStudio(language).colorSection,
+                                        FeatureStrings.displayStudio(language).nightScheduleToggle,
+                                        FeatureStrings.displayStudio(language).lutSection,
+                                        FeatureStrings.displayStudio(language).hdrExternalToggle,
+                                        FeatureStrings.displayStudio(language).pipSection,
+                                        FeatureStrings.displayStudio(language).profilesSection,
+                                        FeatureStrings.displayStudio(language).autoApplyProfilesToggle,
+                                        FeatureStrings.displayStudioPro(language).arrangementTitle,
+                                        FeatureStrings.displayStudioPro(language).disconnectedSection,
+                                        FeatureStrings.displayStudioPro(language).forceRGBToggle,
+                                        FeatureStrings.displayStudioPro(language).iccProfileLabel,
+                                        FeatureStrings.displayStudioPro(language).rawVCPSection,
+                                        "HiDPI", "DDC", "EDID", "PiP", "LUT", "HDR", "Virtual",
+                                       ]),
                 SettingsDirectoryItem(page: .monitor, title: s.tabMonitor, icon: "chart.line.uptrend.xyaxis",
                                        keywords: [s.menuBarSpacingLabel, s.menuBarHideIconToggle, barStyle.label,
                                                   barStyle.bars, barStyle.values, s.monitorSeparateMenuBarMetrics,
@@ -407,6 +438,26 @@ enum SettingsDirectory {
                                         .init([s.monitorCombineTemperatures], when: !state.bars),
                                         .init([barStyle.customize, barStyle.normalColor, barStyle.mediumColor, barStyle.highColor,
                                                barStyle.mediumFrom, barStyle.highFrom], when: state.bars),
+                                       ]),
+                SettingsDirectoryItem(page: .widgets,
+                                       title: FeatureStrings.widgetSettings(language).pageTitle,
+                                       icon: "rectangle.3.group",
+                                       keywords: [
+                                        FeatureStrings.widgetSettings(language).devicesCardTitle,
+                                        FeatureStrings.widgetSettings(language).bluetoothCardTitle,
+                                        FeatureStrings.widgetSettings(language).iosCardTitle,
+                                        FeatureStrings.widgetSettings(language).styleCardTitle,
+                                        FeatureStrings.widgetSettings(language).batteryStyleRow,
+                                        FeatureStrings.widgetSettings(language).colorThemeRow,
+                                        FeatureStrings.widgetSettings(language).showNamesRow,
+                                        FeatureStrings.widgetSettings(language).showAirPodsPartsRow,
+                                        FeatureStrings.widgetSettings(language).showTimeRemainingRow,
+                                        FeatureStrings.widgetSettings(language).showOfflineRecentRow,
+                                        FeatureStrings.widgetSettings(language).showGPUTempRow,
+                                        FeatureStrings.widgetSettings(language).showDiskFreeRow,
+                                        FeatureStrings.widgetSettings(language).aiPeriodRow,
+                                        FeatureStrings.widgetSettings(language).aiShowCostRow,
+                                        "Widgets", "Bluetooth", "iPhone", "iPad", "AirPods",
                                        ]),
             ]),
             (categories.windowsControls, [
@@ -627,6 +678,27 @@ enum SettingsDirectory {
                                         .screenCaptureFeatureKeywords(s, language: language)),
                 SettingsDirectoryItem(page: .urlCleaner, title: s.urlCleanerName, icon: "link"),
                 SettingsDirectoryItem(page: .keyDebounce, title: s.keyDebounceName, icon: "keyboard"),
+                SettingsDirectoryItem(page: .tactileAudio,
+                                      title: FeatureStrings.tactileAudio(language).pageTitle,
+                                      icon: "waveform",
+                                      keywords: [
+                                        FeatureStrings.tactileAudio(language).enableToggle,
+                                        FeatureStrings.tactileAudio(language).profilesCardTitle,
+                                        FeatureStrings.tactileAudio(language).mixCardTitle,
+                                        FeatureStrings.tactileAudio(language).upstrokeToggle,
+                                        FeatureStrings.tactileAudio(language).mouseSoundsToggle,
+                                        FeatureStrings.tactileAudio(language).smartMuteCardTitle,
+                                        FeatureStrings.tactileAudio(language).autoMuteMicToggle,
+                                        FeatureStrings.tactileAudio(language).autoMuteMusicLabel,
+                                        FeatureStrings.tactileAudio(language).pauseInPasswordsToggle,
+                                        FeatureStrings.tactileAudio(language).hudCardTitle,
+                                        FeatureStrings.tactileAudio(language).hudEnableToggle,
+                                        FeatureStrings.tactileAudio(language).hudShortcutsOnlyToggle,
+                                        FeatureStrings.tactileAudio(language).hudPositionLabel,
+                                        FeatureStrings.tactileAudio(language).packsCardTitle,
+                                        FeatureStrings.tactileAudio(language).communityCatalogToggle,
+                                        "Mechanical", "Switch", "SoundPacks", "3D", "HUD",
+                                      ]),
                 SettingsDirectoryItem(page: .superKey,
                                       title: FeatureStrings.superKey(language).pageTitle,
                                       icon: superKeySource.systemImage,

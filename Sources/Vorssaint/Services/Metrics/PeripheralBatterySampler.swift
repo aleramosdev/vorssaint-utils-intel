@@ -4,6 +4,7 @@
 import Foundation
 import CoreBluetooth
 import IOKit
+import IOKit.ps
 
 protocol PeripheralBluetoothReading: AnyObject {
     func start()
@@ -166,10 +167,26 @@ final class PeripheralBatterySampler {
         return result.status == 0 && !cancellation.isCancelled ? result.output : Data()
     }
 
-    private static func readFastDevices() -> [PeripheralBatteryDevice] {
+    static func readFastDevices() -> [PeripheralBatteryDevice] {
         let devices = readMatchingServices(named: "AppleDeviceManagementHIDEventService")
             + readMatchingServices(named: "IOHIDDevice")
+            + readMatchingServices(named: "AppleBluetoothHIDKeyboard")
+            + readMatchingServices(named: "BNBTrackpadDevice")
+            + readMatchingServices(named: "BNBMouseDevice")
+            + readUPSDevices()
         return uniqueDevices(from: devices)
+    }
+
+    private static func readUPSDevices() -> [PeripheralBatteryDevice] {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() else {
+            return []
+        }
+        let sources = list as [CFTypeRef]
+        let descriptions: [[String: Any]] = sources.compactMap {
+            IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any]
+        }
+        return PeripheralBatterySupport.upsDevices(fromPowerSourcesDescriptions: descriptions)
     }
 
     private static func readMatchingServices(named className: String) -> [PeripheralBatteryDevice] {
@@ -222,10 +239,12 @@ final class PeripheralBatterySampler {
                                                  primaryUsagePage: primaryUsagePage,
                                                  primaryUsage: primaryUsage,
                                                  usagePairs: pairs)
+        let isCharging = PeripheralBatterySupport.charging(in: properties)
         return PeripheralBatteryDevice(id: deviceID(from: properties, service: service, fallbackName: name),
                                        name: name,
                                        percent: percent,
-                                       kind: kind)
+                                       kind: kind,
+                                       isCharging: isCharging)
     }
 
     private static func deviceID(from properties: [String: Any],
@@ -246,18 +265,34 @@ final class PeripheralBatterySampler {
         return "name:\(fallbackName.lowercased())"
     }
 
-    private static func uniqueDevices(from devices: [PeripheralBatteryDevice]) -> [PeripheralBatteryDevice] {
+    static func uniqueDevices(from devices: [PeripheralBatteryDevice]) -> [PeripheralBatteryDevice] {
         var byID: [String: PeripheralBatteryDevice] = [:]
         for device in devices {
-            byID[device.id] = device
+            if let existing = byID[device.id] {
+                var merged = device
+                merged.isCharging = existing.isCharging || device.isCharging
+                if merged.components.isEmpty && !existing.components.isEmpty {
+                    merged.components = existing.components
+                }
+                byID[device.id] = merged
+            } else {
+                byID[device.id] = device
+            }
         }
 
-        var seenNames = Set<String>()
+        var indexByNameKind: [String: Int] = [:]
         var result: [PeripheralBatteryDevice] = []
         for device in PeripheralBatterySupport.sorted(Array(byID.values)) {
             let key = "\(device.name.lowercased())|\(device.kind.rawValue)"
-            guard seenNames.insert(key).inserted else { continue }
-            result.append(device)
+            if let idx = indexByNameKind[key] {
+                result[idx].isCharging = result[idx].isCharging || device.isCharging
+                if result[idx].components.isEmpty && !device.components.isEmpty {
+                    result[idx].components = device.components
+                }
+            } else {
+                indexByNameKind[key] = result.count
+                result.append(device)
+            }
         }
         return result
     }

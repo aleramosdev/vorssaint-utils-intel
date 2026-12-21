@@ -2508,12 +2508,15 @@ enum SwitcherModelFeatureTests {
                    !SupportUpdateIntroInfo.shouldShow(appVersion: $0, lastSeenVersion: nil)
                },
                "support prompt never leaks into another release or a beta")
-        suite.expect(AppInfo.discordURL.absoluteString == "https://discord.gg/M6BwWH4BJp",
-               "the community action uses the permanent Discord invitation")
-        suite.expect(AppInfo.coffeeURL.absoluteString == "https://buymeacoffee.com/vorssaint",
-               "financial support uses Buy Me a Coffee")
-        suite.expect(AppInfo.socialURL.absoluteString == "https://x.com/vorssaint",
-               "social previews keep the official X profile")
+        suite.expect(AppInfo.name == "Vorssaint Utils Intel"
+                && AppInfo.repositoryURL.absoluteString == "https://github.com/aleramosdev/vorssaint-utils-intel",
+               "app identity points to Vorssaint Utils Intel and its repository")
+        suite.expect(AppInfo.discordURL.absoluteString == "https://github.com/aleramosdev/vorssaint-utils-intel/discussions",
+               "the community action points to Vorssaint Utils Intel Discussions")
+        suite.expect(AppInfo.coffeeURL.absoluteString == "https://github.com/aleramosdev/vorssaint-utils-intel",
+               "support links point to Vorssaint Utils Intel's own repository")
+        suite.expect(AppInfo.socialURL.absoluteString == "https://github.com/aleramosdev",
+               "maintainer link points to @aleramosdev")
         // AppInfo.version falls back to "dev" in this bare harness, so read
         // the plist the shipped app will actually carry. The pin is a
         // per-release decision: this check fails on every version bump so the
@@ -2523,7 +2526,7 @@ enum SwitcherModelFeatureTests {
         suite.expect(!plistVersion.isEmpty,
                "bumping the app version requires re-deciding the support prompt pin above")
         let plistBuild = (releasePlist?["CFBundleVersion"] as? String) ?? ""
-        suite.expect(plistBuild == "108",
+        suite.expect(plistBuild == "109",
                "every app version needs its own incremented bundle build")
         suite.expect(UpdateHighlightsInfo.releaseVersion == "3.4.0",
                "the stable release has its own tour marker without changing the installed version")

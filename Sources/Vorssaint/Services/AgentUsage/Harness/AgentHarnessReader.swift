@@ -28,6 +28,9 @@ extension AgentProvider {
         case .opencode: OpenCodeReader()
         case .copilot: CopilotReader()
         case .cursor: CursorReader()
+        case .antigravity: AntigravityReader()
+        case .geminiCLI: GeminiCLIReader()
+        case .cline: ClineReader()
         }
     }
 }

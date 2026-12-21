@@ -183,7 +183,11 @@ final class AgentUsageStore {
                                         cost: turn.cost, tokens: turn.tokens.total, project: turn.project))
             case .reset:
                 let baseFile = file.components(separatedBy: "#").first ?? file
-                forget(file: baseFile)
+                if provider == .cline {
+                    forget(files: [baseFile])
+                } else {
+                    forget(file: baseFile)
+                }
             }
         }
         return events
@@ -237,7 +241,7 @@ final class AgentUsageStore {
             let pricingChanged = record.provider == .codex && (tier != previous.serviceTier || date != old.date
                 || assumesStandardTier != previous.assumesStandardTier || hasEventTimestamp != previous.hasEventTimestamp)
             if merged == old.tokens && !pricingChanged {
-                if record.provider == .opencode {
+                if record.provider == .opencode || record.provider == .cline {
                     let newCost: Double?
                     let isReported: Bool
                     if record.reportedCost {
@@ -278,7 +282,7 @@ final class AgentUsageStore {
             let priced = AgentPricing.cost(combined, model: old.model, at: hasEventTimestamp ? date : nil)
             let newCost: Double?
             let isReported: Bool
-            if record.provider == .opencode {
+            if record.provider == .opencode || record.provider == .cline {
                 if record.reportedCost {
                     newCost = record.cost
                     isReported = true
@@ -639,9 +643,21 @@ struct AgentLogRoot: Equatable {
         let claude = providers.contains(.claude) ? claudeProfile.logURLs(home: home).map {
             AgentLogRoot(provider: .claude, url: canonical($0))
         } : []
-        return claude + [(AgentProvider.codex, ".codex/sessions"), (.codex, ".codex/archived_sessions"),
-         (.opencode, ".local/share/opencode"), (.copilot, ".copilot/session-state"),
-         (.cursor, ".cursor/projects")].compactMap { provider, path in
+        return claude + [
+            (AgentProvider.codex, ".codex/sessions"),
+            (.codex, ".codex/archived_sessions"),
+            (.opencode, ".local/share/opencode"),
+            (.copilot, ".copilot/session-state"),
+            (.cursor, ".cursor/projects"),
+            (.antigravity, ".gemini/antigravity/brain"),
+            (.geminiCLI, ".gemini/tmp"),
+            (.cline, "Library/Application Support/Code/User/globalStorage/saoudrizwan.claude-dev/tasks"),
+            (.cline, "Library/Application Support/Code/User/globalStorage/rooveterinaryinc.roo-cline/tasks"),
+            (.cline, "Library/Application Support/Cursor/User/globalStorage/saoudrizwan.claude-dev/tasks"),
+            (.cline, "Library/Application Support/Cursor/User/globalStorage/rooveterinaryinc.roo-cline/tasks"),
+            (.cline, "Library/Application Support/Windsurf/User/globalStorage/saoudrizwan.claude-dev/tasks"),
+            (.cline, "Library/Application Support/Windsurf/User/globalStorage/rooveterinaryinc.roo-cline/tasks"),
+        ].compactMap { provider, path in
             guard providers.contains(provider) else { return nil }
             return AgentLogRoot(provider: provider, url: canonical(home.appending(path: path, directoryHint: .isDirectory)))
         }
@@ -666,10 +682,21 @@ struct AgentLogRoot: Equatable {
         let prefix = url.path + "/"
         guard path.hasPrefix(prefix) else { return false }
         if provider == .opencode { return path == url.appending(path: AgentOpenCodeReader.database).path }
-        guard path.hasSuffix(".jsonl") else { return false }
         let parts = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false)
+        if provider == .cline {
+            return parts.count == 2 && !parts[0].isEmpty && !parts[0].hasPrefix(".") && parts[1] == "ui_messages.json"
+        }
+        guard path.hasSuffix(".jsonl") else { return false }
         if provider == .copilot {
             return parts.count == 2 && !parts[0].isEmpty && !parts[0].hasPrefix(".") && parts[1] == "events.jsonl"
+        }
+        if provider == .antigravity {
+            return parts.count == 4 && !parts[0].isEmpty && !parts[0].hasPrefix(".")
+                && parts[1] == ".system_generated" && parts[2] == "logs" && parts[3] == "transcript.jsonl"
+        }
+        if provider == .geminiCLI {
+            return parts.count == 3 && !parts[0].isEmpty && !parts[0].hasPrefix(".")
+                && parts[1] == "chats" && parts[2].hasPrefix("session-")
         }
         if provider == .cursor {
             guard (3...4).contains(parts.count), !parts[0].isEmpty, !parts[0].hasPrefix("."),
@@ -812,6 +839,9 @@ final class AgentLogCursor {
         let parent = provider == .claude ? AgentLogCursor.parent(of: path) : nil
         self.parent = parent
         if provider == .cursor { CursorReader.adopt(path: path, into: &state) }
+        else if provider == .antigravity { AntigravityReader.adopt(path: path, into: &state) }
+        else if provider == .geminiCLI { GeminiCLIReader.adopt(path: path, into: &state) }
+        else if provider == .cline { ClineReader.adopt(path: path, into: &state) }
     }
 
     /// The log whose turn a Codex subagent's responses count toward. It can
@@ -885,6 +915,9 @@ final class AgentLogCursor {
         cursorPrefix = CursorTranscriptPrefix()
         cachedCoverage = nil
         if provider == .cursor { CursorReader.adopt(path: path, into: &state) }
+        else if provider == .antigravity { AntigravityReader.adopt(path: path, into: &state) }
+        else if provider == .geminiCLI { GeminiCLIReader.adopt(path: path, into: &state) }
+        else if provider == .cline { ClineReader.adopt(path: path, into: &state) }
         fingerprinted = nil
         codexParentSearch = -1
     }
@@ -984,7 +1017,8 @@ enum AgentLogReader {
 
     static func isLog(_ path: String) -> Bool {
         let name = (path as NSString).lastPathComponent
-        if name == AgentOpenCodeReader.database || name == AgentOpenCodeReader.database + "-wal" { return true }
+        if name == AgentOpenCodeReader.database || name == AgentOpenCodeReader.database + "-wal"
+            || name == "ui_messages.json" { return true }
         return path.hasSuffix(".jsonl")
     }
 
@@ -1167,6 +1201,31 @@ enum AgentLogReader {
                 for session in sessions { include(session.appending(path: "events.jsonl"), from: root) }
                 continue
             }
+            if root.provider == .antigravity {
+                let conversations = (try? FileManager.default.contentsOfDirectory(
+                    at: root.url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+                for conversation in conversations {
+                    include(conversation.appending(path: ".system_generated/logs/transcript.jsonl"), from: root)
+                }
+                continue
+            }
+            if root.provider == .geminiCLI {
+                let projects = (try? FileManager.default.contentsOfDirectory(
+                    at: root.url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+                for project in projects {
+                    let chats = project.appending(path: "chats", directoryHint: .isDirectory)
+                    let files = (try? FileManager.default.contentsOfDirectory(
+                        at: chats, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+                    for file in files where file.pathExtension == "jsonl" { include(file, from: root) }
+                }
+                continue
+            }
+            if root.provider == .cline {
+                let tasks = (try? FileManager.default.contentsOfDirectory(
+                    at: root.url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+                for task in tasks { include(task.appending(path: "ui_messages.json"), from: root) }
+                continue
+            }
             guard let enumerator = FileManager.default.enumerator(at: root.url, includingPropertiesForKeys: keys,
                                                                   options: [.skipsPackageDescendants]) else { continue }
             for case let url as URL in enumerator where url.path.hasSuffix(".jsonl") {
@@ -1187,6 +1246,10 @@ enum AgentLogReader {
         guard shouldContinue() else { return }
         if cursor.provider == .opencode {
             AgentOpenCodeReader.readAppended(cursor, since: horizon, shouldContinue: shouldContinue, line: line)
+            return
+        }
+        if cursor.provider == .cline {
+            ClineReader.readAppended(cursor, since: horizon, shouldContinue: shouldContinue, line: line)
             return
         }
         if cursor.provider == .cursor {

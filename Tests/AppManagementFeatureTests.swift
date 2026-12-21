@@ -1216,8 +1216,179 @@ enum AppManagementFeatureTests {
                "ordinary and downloadable sensitive caches remain available for review")
         suite.expect(CleanerSupport.Category.deviceBackups.rawValue == 6
                && CleanerSupport.Category.screenshots.rawValue == 7
-               && CleanerSupport.Category.allCases.count == 8,
-               "device backups and screenshots joined the cleaner with stable category ids")
+               && CleanerSupport.Category.browserCaches.rawValue == 8
+               && CleanerSupport.Category.packageManagers.rawValue == 9
+               && CleanerSupport.Category.oldInstallers.rawValue == 10
+               && CleanerSupport.Category.largeFiles.rawValue == 11
+               && CleanerSupport.Category.allCases.count == 12,
+               "deep cleaner categories joined with stable category ids")
+        // Phase 2: Deep Cleaner safety contracts
+        suite.expect(CleanerDeepScanners.isAllowedBrowserSubcacheName("GPUCache")
+               && CleanerDeepScanners.isAllowedBrowserSubcacheName("Code Cache")
+               && CleanerDeepScanners.isAllowedBrowserSubcacheName("cache2")
+               && !CleanerDeepScanners.isAllowedBrowserSubcacheName("Cookies")
+               && !CleanerDeepScanners.isAllowedBrowserSubcacheName("Login Data")
+               && !CleanerDeepScanners.isAllowedBrowserSubcacheName("Bookmarks"),
+               "browser cache scanner only allows rebuildable sub-caches and never cookies/logins/bookmarks")
+        suite.expect(CleanerDeepScanners.isAllowedPackageManagerPath(
+            URL(fileURLWithPath: "/opt/local/var/macports/distfiles"), home: "/Users/test")
+               && CleanerDeepScanners.isAllowedPackageManagerPath(
+            URL(fileURLWithPath: "/Users/test/.npm/_cacache"), home: "/Users/test")
+               && !CleanerDeepScanners.isAllowedPackageManagerPath(
+            URL(fileURLWithPath: "/opt/local/bin/port"), home: "/Users/test")
+               && !CleanerDeepScanners.isAllowedPackageManagerPath(
+            URL(fileURLWithPath: "/Users/test/Library/Developer/Xcode/Archives"), home: "/Users/test")
+               && !CleanerDeepScanners.packageManagerTargets.contains(where: { $0.path.contains("Xcode/Archives") })
+               && CleanerPolicy.optionalDeveloperJunkPaths.contains("/Library/Developer/Xcode/Archives"),
+               "package manager cache guard admits MacPorts/npm caches, rejects binaries, and keeps Xcode Archives out of safe package managers")
+        let refNow = Date(timeIntervalSince1970: 1_800_000_000)
+        suite.expect(CleanerDeepScanners.isOldInstallerCandidate(
+            name: "App.dmg", created: refNow.addingTimeInterval(-15 * 86_400), modified: nil, now: refNow)
+               && !CleanerDeepScanners.isOldInstallerCandidate(
+            name: "App.dmg", created: refNow.addingTimeInterval(-30 * 86_400), modified: nil,
+            lastUsed: refNow.addingTimeInterval(-2 * 86_400), now: refNow)
+               && !CleanerDeepScanners.isOldInstallerCandidate(
+            name: "Recent.dmg", created: refNow.addingTimeInterval(-3 * 86_400), modified: nil, now: refNow)
+               && !CleanerDeepScanners.isOldInstallerCandidate(
+            name: "Report.pdf", created: refNow.addingTimeInterval(-60 * 86_400), modified: nil, now: refNow),
+               "old installer rule requires installer extension, minimum age, and respects lastUsedDate")
+        let hdiutilPlist = try? PropertyListSerialization.data(
+            fromPropertyList: ["images": [["image-path": "/Users/test/Downloads/Mounted.dmg"]]],
+            format: .xml, options: 0)
+        suite.expect(hdiutilPlist.map(CleanerDeepScanners.parseMountedDiskImagePaths)?.contains("/Users/test/Downloads/Mounted.dmg") == true,
+                     "mounted disk image parser captures active backing .dmg paths")
+        do {
+            let fm = FileManager.default
+            let tmp = fm.temporaryDirectory.resolvingSymlinksInPath()
+                .appendingPathComponent("vorssaint-deep-running-\(UUID().uuidString)", isDirectory: true)
+            defer { try? fm.removeItem(at: tmp) }
+            let chromeGPU = tmp.appendingPathComponent("Library/Application Support/Google/Chrome/Default/GPUCache", isDirectory: true)
+            let codeGPU = tmp.appendingPathComponent("Library/Application Support/Code/GPUCache", isDirectory: true)
+            try fm.createDirectory(at: chromeGPU, withIntermediateDirectories: true)
+            try fm.createDirectory(at: codeGPU, withIntermediateDirectories: true)
+            let attended = CleanerDeepScanners.scanBrowserCaches(
+                home: tmp.path, attended: true, runningBundleIDs: ["com.google.chrome"]
+            ) { _ in 8192 }
+            let unattended = CleanerDeepScanners.scanBrowserCaches(
+                home: tmp.path, attended: false, runningBundleIDs: ["com.google.chrome"]
+            ) { _ in 8192 }
+            suite.expect(attended.first(where: { $0.url.path == chromeGPU.path })?.recommended == false
+                         && attended.first(where: { $0.url.path == codeGPU.path })?.recommended == true
+                         && !unattended.contains(where: { $0.url.path == chromeGPU.path })
+                         && unattended.contains(where: { $0.url.path == codeGPU.path }),
+                         "running browsers are unchecked in attended scans and skipped in unattended scans")
+            let npmLink = tmp.appendingPathComponent(".npm")
+            let docsDir = tmp.appendingPathComponent("Documents", isDirectory: true)
+            try fm.createDirectory(at: docsDir.appendingPathComponent("_cacache", isDirectory: true),
+                                   withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: npmLink, withDestinationURL: docsDir)
+            suite.expect(!CleanerDeepScanners.isAllowedPackageManagerPath(
+                npmLink.appendingPathComponent("_cacache"), home: tmp.path),
+                         "package manager guard rejects symlinked ancestor escaping ~/.npm")
+        } catch {
+            suite.expect(false, "running browser & symlink fixture failed: \(error)")
+        }
+        suite.expect(!CleanerPolicy.precheckOldInstallers && !CleanerPolicy.precheckLargeFiles,
+               "old installers and large files always start unchecked")
+        suite.expect(CleanerDeepScanners.isLargeFileCandidate(size: 120 * 1024 * 1024, isRegularFile: true, isSymbolicLink: false)
+               && !CleanerDeepScanners.isLargeFileCandidate(size: 120 * 1024 * 1024, isRegularFile: true, isSymbolicLink: true)
+               && !CleanerDeepScanners.isLargeFileCandidate(size: 50 * 1024 * 1024, isRegularFile: true, isSymbolicLink: false),
+               "large file guard requires non-symlink regular file meeting threshold")
+        suite.expect(CleanerDeepScanners.parseLocalSnapshotCount(
+            "Snapshots for disk /:\ncom.apple.TimeMachine.2026-12-09-120000.local\ncom.apple.TimeMachine.2026-12-10-120000.local\n") == 2,
+               "parses tmutil local snapshot counts accurately")
+        for language in AppLanguage.allCases {
+            let s = FeatureStrings.cleanerDeep(language)
+            suite.expect(!s.browserCachesTitle.isEmpty && !s.packageManagersTitle.isEmpty
+                   && !s.oldInstallersTitle.isEmpty && !s.largeFilesTitle.isEmpty
+                   && !s.browserCachesCaption.contains("\u{2014}") && !s.packageManagersCaption.contains("\u{2014}"),
+                   "deep cleaner strings populated without em-dashes (\(language.rawValue))")
+            let u = FeatureStrings.uninstallerWatcher(language)
+            suite.expect(!u.removedTitleFormat.isEmpty && !u.removedBodySimple.isEmpty
+                   && !u.removedBodyWithSizeFormat.isEmpty
+                   && !u.removedBodySimple.contains("\u{2014}"),
+                   "uninstaller watcher strings populated without em-dashes (\(language.rawValue))")
+        }
+        // Phase 3: Smart Uninstall Watcher v2 & BOM receipt filtering contracts
+        let bomSample = """
+        ./System/Library/CoreServices/Finder.app
+        ./usr/bin/env
+        ./Library/Application Support/com.acme.acmeapp/config.json
+        ./Library/Application Support/com.acme.acmeapp/nested/cache.db
+        ./Library/Application Support/AcmeVendor/AcmeApp/config.json
+        ./Library/Audio/Plug-Ins/Components/AcmeApp.component/Contents/MacOS/AcmeApp
+        ./Library/Audio/Plug-Ins/Components
+        ./Library/LaunchAgents/com.acme.acmeapp.agent.plist
+        ./Library/Preferences/com.apple.finder.plist
+        ./Library/Application Support/OtherVendor/data.db
+        """
+        let bomPaths = AppInventoryTracker.parseSafeBOMPaths(bomSample, bundleID: "com.acme.acmeapp")
+        suite.expect(bomPaths == ["/Library/Application Support/com.acme.acmeapp",
+                                  "/Library/Audio/Plug-Ins/Components/AcmeApp.component",
+                                  "/Library/LaunchAgents/com.acme.acmeapp.agent.plist"],
+                     "BOM parser keeps exact bundle-ID support folders and depth-5 audio plugins without collapsing shared vendor or Plug-Ins roots: \(bomPaths)")
+        let finderBomSample = """
+        ./Library/Preferences/com.apple.finder.plist
+        ./Library/Preferences/com.other.finder.plist
+        ./Library/Preferences/com.acme.finder.plist
+        ./Library/LaunchAgents/com.other.finder.helper.plist
+        ./Library/LaunchAgents/com.acme.finder.helper.plist
+        ./Library/PrivilegedHelperTools/com.acme.finder.daemon
+        ./Library/PrivilegedHelperTools/com.other.finder.daemon
+        """
+        let finderBomPaths = AppInventoryTracker.parseSafeBOMPaths(finderBomSample, bundleID: "com.acme.finder")
+        suite.expect(finderBomPaths == ["/Library/LaunchAgents/com.acme.finder.helper.plist",
+                                        "/Library/Preferences/com.acme.finder.plist",
+                                        "/Library/PrivilegedHelperTools/com.acme.finder.daemon"],
+                     "BOM parser enforces strict bundle-ID prefix matching for Preferences/LaunchAgents/PrivilegedHelperTools and rejects com.apple.finder: \(finderBomPaths)")
+        let helperBomSample = """
+        ./Library/Audio/Plug-Ins/Components/OtherHelper.component/Contents/Info.plist
+        ./Library/Application Support/OtherHelper/data.db
+        """
+        suite.expect(AppInventoryTracker.parseSafeBOMPaths(helperBomSample, bundleID: "com.acme.helper").isEmpty,
+                     "BOM parser filters generic ignored last tokens like 'helper'")
+        let watcherSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/Services/Uninstall/TrashAppWatcher.swift",
+            encoding: .utf8)) ?? ""
+        suite.expect(watcherSource.contains("qos: .utility")
+                     && watcherSource.contains("FSEventStreamSetDispatchQueue(created, queue)")
+                     && watcherSource.contains("pendingDirectRemovals.removeValue(forKey: move.selection.bundleID)?.cancel()")
+                     && watcherSource.contains("directRemovalDebounce: TimeInterval = 6.0")
+                     && watcherSource.contains("MacPortsManager.shared.isBusy"),
+                     "TrashAppWatcher runs off main queue, cancels pending direct removals on Trash match, debounces 6s and guards MacPorts")
+        do {
+            let fm = FileManager.default
+            let tmp = fm.temporaryDirectory.resolvingSymlinksInPath()
+                .appendingPathComponent("vorssaint-inv-\(UUID().uuidString)", isDirectory: true)
+            let apps = tmp.appendingPathComponent("Applications", isDirectory: true)
+            let trash = UninstallerSupport.trashURL(home: tmp)
+            let appURL = apps.appendingPathComponent("DemoTool.app", isDirectory: true)
+            let trashedURL = trash.appendingPathComponent("DemoTool.app", isDirectory: true)
+            try fm.createDirectory(at: appURL.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: trash, withIntermediateDirectories: true)
+            let plist: [String: Any] = ["CFBundleIdentifier": "org.demo.tool", "CFBundleName": "DemoTool"]
+            try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+                .write(to: appURL.appendingPathComponent("Contents/Info.plist"))
+            let tracker = AppInventoryTracker()
+            tracker.establishBaseline(roots: [apps])
+            suite.expect(tracker.count == 1, "inventory tracker discovers installed app bundles")
+            try fm.moveItem(at: appURL, to: trashedURL)
+            let diff = tracker.refresh(roots: [apps])
+            suite.expect(diff.removed.count == 1 && diff.removed[0].bundleID == "org.demo.tool",
+                         "inventory tracker reports removed apps with captured bundle identity")
+            if let identity = UninstallerSupport.fileIdentity(at: trashedURL) {
+                var sliding = SlidingTrashRenames()
+                _ = sliding.accept(appURL, inode: identity.inode, now: 100.0, home: tmp)
+                // Intervening unrelated event does not break inode pairing within window
+                _ = sliding.accept(apps.appendingPathComponent(".DS_Store"), inode: 999, now: 100.2, home: tmp)
+                let move = sliding.accept(trashedURL, inode: identity.inode, now: 100.5, home: tmp)
+                suite.expect(move?.selection.bundleID == "org.demo.tool",
+                             "sliding rename matcher survives intervening .DS_Store events")
+            }
+            try? fm.removeItem(at: tmp)
+        } catch {
+            suite.expect(false, "Phase 3 inventory fixture failed: \(error)")
+        }
         suite.expect(!CleanerPolicy.precheckDeviceBackups,
                "device backups never start checked, they are the user's safety net")
         suite.expect(!CleanerPolicy.precheckScreenshots
@@ -1239,9 +1410,10 @@ enum AppManagementFeatureTests {
                && schedulerCode.contains("notifyIfWanted(freed:freed,failed:failed)"),
                "the scheduled clean never escalates and reports what it left in place")
         suite.expect(junkCleanerSource.contains("func cleanSelected(escalate: Bool) {")
+               && junkCleanerSource.contains("var scanProfile: CleanerScanProfile = .quick")
                && cleanerViewCode.components(separatedBy: "cleanSelected(").count == 2
                && cleanerViewCode.contains("cleanSelected(escalate:true)"),
-               "cleanSelected has no default escalation and the manual clean still asks")
+               "cleanSelected has no default escalation, scanProfile defaults to quick, and the manual clean still asks")
         suite.expect(schedulerCode.contains("cleaner.scan(attended:false)")
                && cleanerViewCode.contains("cleaner.scan(attended:true)"),
                "only a scan someone started reads the screenshot folders")

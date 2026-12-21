@@ -80,12 +80,13 @@ enum ScreenshotFeatureTests {
         defer { uploadDefaults.removePersistentDomain(forName: uploadDefaultsName) }
         suite.expect(ScreenshotShareDuration.saved(in: uploadDefaults) == .oneHour,
                      "an unset upload expiry defaults to one hour")
+        let customUploadEndpoint = URL(string: "https://selfhosted.example")!
         for duration in ScreenshotShareDuration.allCases {
             uploadDefaults.set(duration.rawValue, forKey: DefaultsKey.screenshotUploadDuration)
             suite.expect(ScreenshotShareDuration.saved(in: uploadDefaults) == duration,
                          "the upload shortcut uses each supported saved expiry")
             let url = ScreenshotSharingSupport.uploadURL(
-                endpoint: ScreenshotSharingSupport.productionEndpoint,
+                endpoint: customUploadEndpoint,
                 duration: .saved(in: uploadDefaults))!
             suite.expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first?.value == String(duration.rawValue),
@@ -94,6 +95,7 @@ enum ScreenshotFeatureTests {
         uploadDefaults.set(-1, forKey: DefaultsKey.screenshotUploadDuration)
         suite.expect(ScreenshotShareDuration.saved(in: uploadDefaults) == .oneHour,
                      "invalid restored expiry falls back to one hour")
+        uploadDefaults.set("https://selfhosted.example", forKey: DefaultsKey.screenshotSharingDeveloperEndpoint)
         for editEnabled in [false, true] {
             for uploadEnabled in [false, true] {
                 for sharingEnabled in [false, true] {
@@ -114,6 +116,11 @@ enum ScreenshotFeatureTests {
                 }
             }
         }
+        uploadDefaults.removeObject(forKey: DefaultsKey.screenshotSharingDeveloperEndpoint)
+        uploadDefaults.set(true, forKey: DefaultsKey.screenshotUploadShortcutEnabled)
+        uploadDefaults.set(true, forKey: DefaultsKey.screenshotSharingEnabled)
+        suite.expect(!ScreenshotSharingSupport.uploadShortcutEnabled(in: uploadDefaults),
+                     "uploads stay disabled when no self-hosted HTTPS endpoint is configured")
         suite.expect(!GlobalShortcutRole.activeRoles(isOn: { _ in true },
                                                      isAvailable: { _ in false })
             .contains(.screenshotUpload), "unavailable screenshots disable the upload shortcut")
@@ -3827,8 +3834,8 @@ enum ScreenshotFeatureTests {
                 && !capturesGoToShelf(option: true, installed: true, on: false)
                 && !capturesGoToShelf(option: true, installed: false, on: true),
                "captures go to the shelf only with the option on and the shelf installed and switched on")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.screenshotSharingEnabled] as? Bool == true,
-               "temporary screenshot links preserve their existing availability by default")
+        suite.expect(Defaults.registeredDefaults[DefaultsKey.screenshotSharingEnabled] as? Bool == false,
+               "temporary screenshot links default to off with no upstream upload server")
         suite.expect(Defaults.registeredDefaults[DefaultsKey.screenshotToolOrder] as? String
                 == ScreenshotSupport.Tool.defaultOrderStorage,
                "the screenshot rail ships in its useful numbered order")
@@ -3878,17 +3885,16 @@ enum ScreenshotFeatureTests {
                "temporary links allow only one, six or twenty-four hours")
         let testShareEndpoint = ScreenshotSharingSupport.endpoint(
             bundleIdentifier: ScreenshotSharingSupport.developerBundleIdentifier,
-            developerOverride: "https://test.example/")
-        suite.expect(testShareEndpoint.absoluteString == "https://test.example"
+            developerOverride: "https://test.example/")!
+        suite.expect(ScreenshotSharingSupport.productionEndpoint == nil
+                && testShareEndpoint.absoluteString == "https://test.example"
                 && ScreenshotSharingSupport.endpoint(
-                    bundleIdentifier: "com.vorssaint.utils",
-                    developerOverride: "https://test.example").absoluteString
-                    == ScreenshotSharingSupport.productionEndpoint.absoluteString
+                    bundleIdentifier: "dev.aleramos.vorssaint-utils-intel",
+                    developerOverride: nil) == nil
                 && ScreenshotSharingSupport.endpoint(
                     bundleIdentifier: ScreenshotSharingSupport.developerBundleIdentifier,
-                    developerOverride: "http://test.example")
-                    == ScreenshotSharingSupport.productionEndpoint,
-               "only the Developer build accepts a valid HTTPS test endpoint")
+                    developerOverride: "http://test.example") == nil,
+               "no default remote share endpoint ships, and only explicit HTTPS endpoints are accepted")
         suite.expect(ScreenshotSharingSupport.uploadURL(endpoint: testShareEndpoint,
                                                   duration: .sixHours)?.absoluteString
                 == "https://test.example/v1/screenshots?expiresIn=21600",

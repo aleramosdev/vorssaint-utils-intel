@@ -5,8 +5,8 @@
 # Installs the latest Universal 2 (Apple Silicon + Intel) release from GitHub,
 # verifying integrity and code signature before touching /Applications.
 #
-#   ./Tools/install.sh                     install the newest release
-#   ./Tools/install.sh --stable-signing    keep Accessibility & Screen Recording across updates
+#   ./Tools/install.sh                     install with local stable signing (keeps TCC permissions)
+#   ./Tools/install.sh --no-stable-signing keep release signature as-is
 #   ./Tools/install.sh --version v3.9.0
 #   ./Tools/install.sh --dest ~/Applications
 #
@@ -14,24 +14,26 @@
 #   1. Looks up the GitHub Release and locates the Universal 2 .dmg (and .sha256 if published)
 #   2. Downloads and verifies SHA-256 (when available) + codesign + bundle identifier
 #   3. Quits a running Vorssaint, copies Vorssaint.app cleanly, clears download quarantine
-#   4. With --stable-signing, re-signs with the local "Vorssaint Utils Signing" identity
+#   4. With --stable-signing, re-signs with the local "Vorssaint Utils Intel Signing" identity
 #      created by Tools/setup-signing.sh so macOS TCC permissions survive future updates.
 set -euo pipefail
 
 REPO="${VORSSAINT_REPO:-aleramosdev/vorssaint-utils-intel}"
-APP_NAME="Vorssaint"
-BUNDLE_ID="com.vorssaint.utils"
-IDENTITY="Vorssaint Utils Signing"
-KEYCHAIN="$HOME/Library/Keychains/vorssaint-signing.keychain-db"
-KEYCHAIN_PASS="vorssaint-signing"
+APP_NAME="Vorssaint Utils Intel"
+EXECUTABLE="VorssaintUtilsIntel"
+BUNDLE_ID="dev.aleramos.vorssaint-utils-intel"
+IDENTITY="Vorssaint Utils Intel Signing"
+KEYCHAIN="$HOME/Library/Keychains/vorssaint-utils-intel-signing.keychain-db"
+KEYCHAIN_PASS="vorssaint-utils-intel-signing"
 
 DEST="/Applications"
 VERSION=""
-STABLE=0
+STABLE=1
 
 while (( $# )); do
     case "$1" in
         --stable-signing) STABLE=1 ;;
+        --no-stable-signing) STABLE=0 ;;
         --version) shift; VERSION="${1:-}"; [[ -n "$VERSION" ]] || { echo "✗ --version needs a tag" >&2; exit 2; } ;;
         --dest) shift; DEST="${1:-}"; [[ -d "$DEST" ]] || { echo "✗ --dest must be an existing folder" >&2; exit 2; } ;;
         -h|--help) sed -n '5,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -42,7 +44,7 @@ done
 
 die() { echo "✗ $*" >&2; exit 1; }
 
-[[ "$(uname -s)" == "Darwin" ]] || die "Vorssaint runs on macOS only."
+[[ "$(uname -s)" == "Darwin" ]] || die "Vorssaint Utils Intel runs on macOS only."
 (( $(sw_vers -productVersion | cut -d. -f1) >= 14 )) || die "macOS 14 or newer is required."
 
 WORK="$(mktemp -d)"
@@ -110,16 +112,16 @@ codesign --verify --deep --strict "$NEW_APP" 2>/dev/null \
     || die "the app's code signature failed verification. Nothing was installed."
 FOUND_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$NEW_APP/Contents/Info.plist")"
 [[ "$FOUND_ID" == "$BUNDLE_ID" ]] || die "unexpected bundle identifier ($FOUND_ID)."
-lipo -info "$NEW_APP/Contents/MacOS/$APP_NAME" 2>/dev/null | grep -q "$(uname -m)" \
+lipo -info "$NEW_APP/Contents/MacOS/$EXECUTABLE" 2>/dev/null | grep -q "$(uname -m)" \
     || die "binary does not include architecture $(uname -m)."
 echo "✓ Signature, bundle ID and $(uname -m) slice verified"
 
 # 3. Replace existing installation cleanly.
-if pgrep -x "$APP_NAME" >/dev/null 2>&1; then
+if pgrep -f "/Contents/MacOS/$EXECUTABLE" >/dev/null 2>&1; then
     echo "▸ Quitting running $APP_NAME…"
     osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
-    for _ in {1..10}; do pgrep -x "$APP_NAME" >/dev/null 2>&1 || break; sleep 1; done
-    pgrep -x "$APP_NAME" >/dev/null 2>&1 && die "$APP_NAME is still running; quit it and retry."
+    for _ in {1..10}; do pgrep -f "/Contents/MacOS/$EXECUTABLE" >/dev/null 2>&1 || break; sleep 1; done
+    pgrep -f "/Contents/MacOS/$EXECUTABLE" >/dev/null 2>&1 && die "$APP_NAME is still running; quit it and retry."
 fi
 TARGET="$DEST/$APP_NAME.app"
 [[ -e "$TARGET" ]] && rm -rf "$TARGET"
@@ -127,8 +129,8 @@ ditto "$NEW_APP" "$TARGET"
 xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
 echo "✓ Installed $TARGET"
 
-# 4. Optional stable local signing so TCC permissions survive future updates.
-if (( STABLE )); then
+# 4. Stable local signing so TCC permissions survive future updates (skips if Apple Developer ID signed).
+if (( STABLE )) && ! codesign -v --strict -R='anchor apple generic' "$TARGET" 2>/dev/null; then
     SCRIPT_DIR="${0:A:h}"
     SETUP="$SCRIPT_DIR/setup-signing.sh"
     if [[ ! -f "$SETUP" ]]; then
@@ -141,25 +143,27 @@ if (( STABLE )); then
     zsh "$SETUP"
     security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN" 2>/dev/null || true
     HELPER="$TARGET/Contents/Library/LaunchServices/$BUNDLE_ID.fan-control"
-    ADAPTER="$TARGET/Contents/Frameworks/libVorssaintNowPlaying.dylib"
-    FINDER_EXT="$TARGET/Contents/PlugIns/VorssaintFinderNewFile.appex"
-    if [[ -d "$FINDER_EXT" ]]; then
-        FINDER_ENT="$FINDER_EXT/Contents/Resources/Signing.entitlements"
-        if [[ -f "$FINDER_ENT" ]]; then
-            codesign --force --strip-disallowed-xattrs --entitlements "$FINDER_ENT" --sign "$IDENTITY" "$FINDER_EXT"
+    ADAPTER="$TARGET/Contents/Frameworks/libVorssaintUtilsIntelNowPlaying.dylib"
+    for EXT in "$TARGET/Contents/PlugIns/"*.appex(N); do
+        [[ -d "$EXT" ]] || continue
+        EXT_ENT="$EXT/Contents/Resources/Signing.entitlements"
+        if [[ -f "$EXT_ENT" ]]; then
+            codesign --force --strip-disallowed-xattrs --entitlements "$EXT_ENT" --sign "$IDENTITY" "$EXT"
         else
-            codesign --force --strip-disallowed-xattrs --sign "$IDENTITY" "$FINDER_EXT"
+            codesign --force --strip-disallowed-xattrs --sign "$IDENTITY" "$EXT"
         fi
-    fi
+    done
     [[ -f "$HELPER" ]]  && codesign --force --strip-disallowed-xattrs --identifier "$BUNDLE_ID.fan-control" --sign "$IDENTITY" "$HELPER"
     [[ -f "$ADAPTER" ]] && codesign --force --strip-disallowed-xattrs --identifier "$BUNDLE_ID.now-playing" --sign "$IDENTITY" "$ADAPTER"
     codesign --force --strip-disallowed-xattrs --sign "$IDENTITY" "$TARGET"
     codesign --verify --deep --strict "$TARGET" || die "re-signing failed."
     echo "✓ Signed with '$IDENTITY': Accessibility and Screen Recording permissions will survive future updates."
 else
-    echo
-    echo "Tip: run './Tools/install.sh --stable-signing' to re-sign with a local identity so macOS"
-    echo "keeps Accessibility and Screen Recording permissions across future updates."
+    echo "✓ Keeping existing bundle signature."
+fi
+
+if [[ -d "$TARGET/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" ]]; then
+    /usr/bin/pluginkit -a "$TARGET/Contents/PlugIns/VorssaintUtilsIntelWidgets.appex" >/dev/null 2>&1 || true
 fi
 
 echo

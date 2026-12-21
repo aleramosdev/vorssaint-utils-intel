@@ -9,9 +9,9 @@ enum FanControlIdentifiers {
     static let teamID = "3D485NHW29"
 
     #if VORSSAINT_DEVELOPMENT
-    static let appBundleID = "com.vorssaint.utils.dev"
+    static let appBundleID = "dev.aleramos.vorssaint-utils-intel.dev"
     #else
-    static let appBundleID = "com.vorssaint.utils"
+    static let appBundleID = "dev.aleramos.vorssaint-utils-intel"
     #endif
 
     static let helperID = "\(appBundleID).fan-control"
@@ -113,6 +113,9 @@ enum FanControlIdentifiers {
     func restoreAutomatic(withReply reply: @escaping (Data) -> Void)
     func restoreOwnedControl(withReply reply: @escaping (Data) -> Void)
     func prepareForUnregister(withReply reply: @escaping (Data) -> Void)
+    func batteryChargeStatus(withReply reply: @escaping (Data) -> Void)
+    func applyBatteryChargeLimit(_ limitPercent: Int, inhibitCharging: Bool, withReply reply: @escaping (Data) -> Void)
+    func restoreBatteryChargeLimit(withReply reply: @escaping (Data) -> Void)
 }
 
 enum FanControlIPC {

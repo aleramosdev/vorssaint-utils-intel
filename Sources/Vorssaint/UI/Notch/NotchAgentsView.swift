@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The AI page: cards the person picked, paired across the strip.
 struct NotchAgentsView: View {
@@ -9,6 +11,7 @@ struct NotchAgentsView: View {
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var accounts = CodexProfileLimitsService.shared
     @ObservedObject private var claudeLive = ClaudeLiveService.shared
+    @ObservedObject private var localLLMs = LocalLLMMonitor.shared
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchSettingsPreview) private var preview
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
@@ -20,6 +23,9 @@ struct NotchAgentsView: View {
     @AppStorage(DefaultsKey.notchAgentsOpenCode) private var opencode = true
     @AppStorage(DefaultsKey.notchAgentsCopilot) private var copilot = true
     @AppStorage(DefaultsKey.notchAgentsCursor) private var cursor = true
+    @AppStorage(DefaultsKey.notchAgentsAntigravity) private var antigravity = true
+    @AppStorage(DefaultsKey.notchAgentsGeminiCLI) private var geminiCLI = true
+    @AppStorage(DefaultsKey.notchAgentsCline) private var cline = true
 
     private var text: NotchAgentStrings { FeatureStrings.notchAgents(l10n.language) }
     private var chosenPeriod: AgentPeriod { AgentPeriod(rawValue: period) ?? .today }
@@ -34,7 +40,7 @@ struct NotchAgentsView: View {
     /// Only agents that left something on this Mac, or whose accounts were
     /// added, get cards.
     private var providers: [AgentProvider] {
-        _ = (claude, codex, opencode, copilot, cursor)
+        _ = (claude, codex, opencode, copilot, cursor, antigravity, geminiCLI, cline)
         return NotchAgentSupport.pageProviders(snapshot: usage.snapshot, hasCodexAccounts: !codexAccounts.isEmpty,
                                                hasClaudeAccount: !usage.claudeProfile.isDefault)
     }
@@ -57,17 +63,23 @@ struct NotchAgentsView: View {
                     Text(text.loading).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if providers.isEmpty && claudeLive.sessions.isEmpty {
+            } else if providers.isEmpty && claudeLive.sessions.isEmpty && localLLMs.loadedModels.isEmpty {
                 NotchEmptyView(symbol: "sparkles", message: text.empty)
             } else if providers.isEmpty {
-                ScrollView { NotchClaudeLiveSection() }
-                    .scrollIndicators(.automatic)
-            } else if rows.isEmpty && claudeLive.sessions.isEmpty {
+                ScrollView {
+                    VStack(spacing: NotchAgentSupport.spacing) {
+                        if !claudeLive.sessions.isEmpty { NotchClaudeLiveSection() }
+                        if !localLLMs.loadedModels.isEmpty { localLLMsCard }
+                    }
+                }
+                .scrollIndicators(.automatic)
+            } else if rows.isEmpty && claudeLive.sessions.isEmpty && localLLMs.loadedModels.isEmpty {
                 NotchEmptyView(symbol: "square.grid.2x2", message: text.noCards)
             } else {
                 let rows = rows
                 TimelineView(.periodic(from: .now, by: 15)) { context in
-                    if NotchAgentSupport.contentHeight(rows) > size.height + 0.5 || !claudeLive.sessions.isEmpty {
+                    if NotchAgentSupport.contentHeight(rows) > size.height + 0.5
+                        || !claudeLive.sessions.isEmpty || !localLLMs.loadedModels.isEmpty {
                         ScrollView { grid(rows, now: context.date) }
                             .scrollIndicators(.automatic)
                     } else {
@@ -78,6 +90,10 @@ struct NotchAgentsView: View {
                 // top row, beside the camera, while any of them shows.
                 .notchBand(leading: {
                     if rows.joined().contains(where: { $0.card.followsPeriod }) { periodMenu }
+                }, trailing: {
+                    if usage.snapshot.historyTotal.requests > 0 || usage.snapshot.historyTotal.tokens.total > 0 {
+                        exportCSVButton
+                    }
                 })
             }
         }
@@ -86,6 +102,7 @@ struct NotchAgentsView: View {
         .onAppear {
             usage.pageDidAppear(preview: preview)
             accounts.pageDidAppear(preview: preview)
+            if !preview { localLLMs.refresh() }
         }
         .onDisappear {
             guard !preview else { return }
@@ -107,6 +124,9 @@ struct NotchAgentsView: View {
             if !claudeLive.sessions.isEmpty {
                 NotchClaudeLiveSection()
             }
+            if !localLLMs.loadedModels.isEmpty {
+                localLLMsCard
+            }
             ForEach(rows, id: \.first?.id) { row in
                 HStack(spacing: NotchAgentSupport.spacing) {
                     ForEach(row) { tile in card(tile, now: now) }
@@ -115,6 +135,66 @@ struct NotchAgentsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    private var localLLMsCard: some View {
+        let strings = FeatureStrings.agentPanel(l10n.language)
+        return NotchAgentCardChrome {
+            VStack(alignment: .leading, spacing: 6) {
+                NotchAgentCardHeader(title: strings.localModelsTitle, symbol: "cpu", tint: .mint) {
+                    Text(strings.localModelFreeLabel)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(localLLMs.loadedModels.prefix(4)) { model in
+                    HStack(spacing: 6) {
+                        Text(model.name)
+                            .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        Text(model.runtime.rawValue)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                        if let vram = model.vramBytes, vram > 0 {
+                            Text(ByteCountFormatter.string(fromByteCount: vram, countStyle: .memory))
+                                .font(.system(size: 9.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.mint)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var exportCSVButton: some View {
+        let strings = FeatureStrings.agentPanel(l10n.language)
+        return Button {
+            let csv = AgentUsageExporter.csv(from: usage.snapshot)
+            NSApp.activate(ignoringOtherApps: true)
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "vorssaint-ai-usage.csv"
+            panel.allowedContentTypes = [.commaSeparatedText]
+            panel.begin { response in
+                guard response == .OK, let url = panel.url else { return }
+                do {
+                    try csv.write(to: url, atomically: true, encoding: .utf8)
+                    QuickToolHUD.show(icon: "checkmark.circle.fill", message: strings.exportedNotice)
+                } catch {
+                    QuickToolHUD.show(icon: "exclamationmark.triangle.fill",
+                                      message: error.localizedDescription)
+                }
+            }
+        } label: {
+            Image(systemName: "square.and.arrow.up")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(strings.exportCSVButton)
     }
 
     @ViewBuilder private func card(_ tile: NotchAgentTile, now: Date) -> some View {

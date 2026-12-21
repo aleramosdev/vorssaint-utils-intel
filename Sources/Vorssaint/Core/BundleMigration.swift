@@ -22,8 +22,8 @@ import AppKit
 /// could mistake the just-updated app for a leftover; that is fixed by routing
 /// the old-name case to a rename and comparing canonical paths everywhere else.
 enum BundleMigration {
-    private static let oldName = "Vorssaint Utils.app"
-    private static let newName = "Vorssaint.app"
+    private static let oldName = "Vorssaint Utils Legacy.app"
+    private static let newName = "Vorssaint Utils Intel.app"
 
     /// Returns true when the app is about to quit and relaunch under the new
     /// name; the caller should then skip the rest of startup.
@@ -70,7 +70,7 @@ enum BundleMigration {
         /bin/rm -f "$0"
         """
         let scriptURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorssaint-rename-\(pid)-\(UUID().uuidString).sh")
+            .appendingPathComponent("vorssaint-intel-rename-\(pid)-\(UUID().uuidString).sh")
         do {
             try script.write(to: scriptURL, atomically: true, encoding: .utf8)
             // Its own session: the script waits for this app to exit before it

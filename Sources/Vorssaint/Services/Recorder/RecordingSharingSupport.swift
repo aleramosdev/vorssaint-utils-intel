@@ -45,8 +45,9 @@ enum RecordingSharingSupport {
         let audioBitRate: Int
     }
 
-    static let productionEndpoint = URL(string: "https://screenshots.vorssaint.com")!
-    static let developerBundleIdentifier = "com.vorssaint.utils.dev"
+    /// Vorssaint Utils Intel ships strictly local-first with no default remote upload server.
+    static let productionEndpoint: URL? = nil
+    static let developerBundleIdentifier = "dev.aleramos.vorssaint-utils-intel.dev"
     /// Leaves transport headroom below the public 100 MB request ceiling.
     static let maximumUploadBytes = 96_000_000
     static let targetUploadBytes = 90_000_000
@@ -54,9 +55,8 @@ enum RecordingSharingSupport {
     static let minimumVideoBitRate = 350_000
     static let audioBitRate = 128_000
 
-    static func endpoint(bundleIdentifier: String?, developerOverride: String?) -> URL {
-        guard bundleIdentifier == developerBundleIdentifier,
-              let developerOverride,
+    static func endpoint(bundleIdentifier: String?, developerOverride: String?) -> URL? {
+        guard let developerOverride,
               let candidate = ScreenshotSharingSupport.sanitizedEndpoint(developerOverride)
         else { return productionEndpoint }
         return candidate

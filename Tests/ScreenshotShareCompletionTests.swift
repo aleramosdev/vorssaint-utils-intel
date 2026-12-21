@@ -94,7 +94,7 @@ enum ScreenshotShareCompletionTests {
             }
         }
         let session = Session()
-        let endpoint = URL(string: "https://example.com")!
+        let endpoint: URL? = URL(string: "https://example.com")!
         let decoder = JSONDecoder()
         var removedRecordIDs = Set<String>()
         var records: [ScreenshotShareRecord] = []
@@ -225,6 +225,7 @@ enum ScreenshotShareCompletionTests {
             defaults = UserDefaults(suiteName: defaultsName)!
             defaults.set(true, forKey: DefaultsKey.screenshotUploadShortcutEnabled)
             defaults.set(true, forKey: DefaultsKey.screenshotSharingEnabled)
+            defaults.set("https://example.com", forKey: DefaultsKey.screenshotSharingDeveloperEndpoint)
             ScreenshotLastCaptureStore.stored = 1
             ScreenshotLastCaptureStore.isWithheld = false
         }

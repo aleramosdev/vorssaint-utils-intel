@@ -280,14 +280,15 @@ enum AgentUsageArchiveTests {
                      "a log written again in place while the app runs is read again at once, and the next launch counts only what it holds")
 
         openCode(suite, now: now)
+        clineReportedCost(suite, now: now)
 
         // Developer builds keep the version of their release, and each one
         // may parse differently.
         let release: [String: Any] = ["CFBundleShortVersionString": "3.5", "CFBundleVersion": "120"]
         var developer = release
-        developer["VorssaintBuildCommit"] = "abc1234 · 2026-10-01 09:00"
+        developer["VorssaintIntelBuildCommit"] = "abc1234 · 2026-10-01 09:00"
         var rebuilt = release
-        rebuilt["VorssaintBuildCommit"] = "abc1234-dirty · 2026-10-01 09:05"
+        rebuilt["VorssaintIntelBuildCommit"] = "abc1234-dirty · 2026-10-01 09:05"
         suite.expect(AgentUsageArchive.build(info: release) == "3.5-120"
                         && AgentUsageArchive.build(info: developer) != AgentUsageArchive.build(info: release)
                         && AgentUsageArchive.build(info: developer) != AgentUsageArchive.build(info: rebuilt),
@@ -434,6 +435,54 @@ enum AgentUsageArchiveTests {
                         && replies.allSatisfy(\.reportedCost),
                      "the database read again counts each reply once, at the cost OpenCode recorded, as a fresh read does")
         suite.expect(saving(store, again) == contents, "with only OpenCode read again, the next save holds what the last one did")
+    }
+
+    /// Cline records with provider-reported cost keep `reportedCost == true`
+    /// across archive encode/decode, repricing, and store merges.
+    private static func clineReportedCost(_ suite: TestSuite, now: Date) {
+        let store = AgentUsageStore()
+        let tokens = AgentTokens(input: 500, output: 120)
+        let reported = AgentUsageRecord(provider: .cline, date: now, model: "custom-unlisted-model",
+                                        project: "Cline", session: "t1", tokens: tokens,
+                                        cost: 0.0123, savings: 0, reportedCost: true)
+        let billable = AgentBillable(tokens: tokens)
+        store.apply([.usage(key: "cline:t1:0", record: reported, billable: billable)],
+                    file: "/tmp/t1/ui_messages.json", provider: .cline, tracksTurns: true, modified: now, now: now)
+
+        // Unchanged-token update without reportedCost preserves the reported cost
+        let nonReported = AgentUsageRecord(provider: .cline, date: now, model: "custom-unlisted-model",
+                                           project: "Cline", session: "t1", tokens: tokens,
+                                           cost: nil, savings: 0, reportedCost: false)
+        store.apply([.usage(key: "cline:t1:0", record: nonReported, billable: billable)],
+                    file: "/tmp/t1/ui_messages.json", provider: .cline, tracksTurns: true, modified: now, now: now)
+        suite.expect(store.records.first?.reportedCost == true && store.records.first?.cost == 0.0123,
+                     "Cline preserves reportedCost across unchanged-token merges")
+
+        // Token-growth update with updated reported cost keeps reportedCost == true
+        let grownTokens = AgentTokens(input: 500, output: 200)
+        let grown = AgentUsageRecord(provider: .cline, date: now, model: "custom-unlisted-model",
+                                     project: "Cline", session: "t1", tokens: grownTokens,
+                                     cost: 0.025, savings: 0, reportedCost: true)
+        store.apply([.usage(key: "cline:t1:0", record: grown, billable: AgentBillable(tokens: grownTokens))],
+                    file: "/tmp/t1/ui_messages.json", provider: .cline, tracksTurns: true, modified: now, now: now)
+        suite.expect(store.records.first?.reportedCost == true && store.records.first?.cost == 0.025,
+                     "Cline preserves reportedCost across token-growth merges")
+
+        // Archive v9 round-trip preserves reportedCost
+        let contents = AgentUsageArchive.Contents(providers: [.cline], store: store.saved, cursors: [])
+        let encoded = AgentUsageArchive.encode(contents, build: build)
+        let decoded = AgentUsageArchive.decode(encoded, build: build)
+        suite.expect(decoded == contents
+                     && decoded?.store.records.first?.record.reportedCost == true
+                     && decoded?.store.records.first?.record.cost == 0.025,
+                     "AgentUsageArchive v9 round-trips Cline reportedCost intact")
+
+        if let saved = decoded?.store {
+            let restored = AgentUsageStore(saved: saved)
+            restored.reprice()
+            suite.expect(restored.records.first?.reportedCost == true && restored.records.first?.cost == 0.025,
+                         "repricing a restored archive preserves Cline reportedCost")
+        }
     }
 }
 

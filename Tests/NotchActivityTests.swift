@@ -953,7 +953,7 @@ enum NotchActivityTests {
                && NotchAccessorySupport.symbol(for: .device, name: "Device") == "dot.radiowaves.left.and.right"
                && NotchAccessorySupport.symbol(for: .device, name: "Alex’s Magic Trackpad") == "rectangle.and.hand.point.up.left",
                "model-specific audio symbols preserve other accessory types")
-        for kind: PeripheralBatteryKind in [.audio, .keyboard, .mouse, .trackpad, .device] {
+        for kind: PeripheralBatteryKind in [.audio, .keyboard, .mouse, .trackpad, .gamepad, .ups, .device] {
             let symbol = NotchAccessorySupport.symbol(for: kind, name: "Device")
             suite.expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil,
                          "accessory indicators use symbols available on this macOS version")

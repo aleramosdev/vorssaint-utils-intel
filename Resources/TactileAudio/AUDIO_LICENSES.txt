@@ -1,0 +1,17 @@
+Tactile Audio Bundled Sound Samples — Open-Source Licenses
+
+1. Mechanical & Vintage Keyboard Switch Recordings (13 profiles:
+   Holy Panda, Durock Alpaca, NovelKeys Cream, Gateron Ink Black,
+   Gateron Ink Red, Gateron Turquoise, Cherry MX Blue, Cherry MX Brown,
+   Cherry MX Black, Kailh Box Navy, Alps SKCM Blue, IBM Model M
+   Buckling Spring, Topre Electro-Capacitive)
+   - Source: tplai/kbsim (https://github.com/tplai/kbsim)
+   - License: MIT License
+
+2. Vintage Mechanical Typewriter & Carriage-Return Bell Recordings
+   - Source: orhun/daktilo (https://github.com/orhun/daktilo)
+   - License: MIT License
+
+3. Mouse Microswitch Recordings
+   - Author: sadiquecat
+   - License: CC0 1.0 Universal (Public Domain Dedication)
