@@ -3,12 +3,118 @@
 
 import SwiftUI
 
+/// Semantic Apple System Settings squircle colors keyed by page or SF Symbol.
+enum NativeSettingsPalette {
+    static func color(for page: SettingsPage, feature: AppFeature? = nil) -> Color {
+        if let feature {
+            switch feature.group {
+            case .sound: return .pink
+            case .energyDisplay:
+                return feature == .displayStudio || feature == .brightness || feature == .extraBrightness
+                    ? .cyan : .green
+            case .windowsDock: return .blue
+            case .mouseKeyboard: return .purple
+            case .clipboardFiles: return .orange
+            case .dynamicIsland: return .indigo
+            case .monitor: return .indigo
+            case .tools:
+                switch feature {
+                case .screenshot, .screenRecorder, .cameraPreview, .mediaTools: return .red
+                case .cleaner, .uninstaller, .homebrew, .appUpdates, .diskImageInstaller: return .orange
+                default: return .teal
+                }
+            }
+        }
+        switch page {
+        case .general: return Color(nsColor: .systemGray)
+        case .features: return .indigo
+        case .widgets: return .blue
+        case .monitor: return .indigo
+        case .displayStudio: return .cyan
+        case .energy: return .green
+        case .notch, .notchMascot: return .indigo
+        case .mouse, .keyDebounce, .superKey, .shortcuts, .textSnippets: return .purple
+        case .tactileAudio: return .pink
+        case .switcher, .dock, .windowLayout, .autoQuit, .quitProtection: return .blue
+        case .clipboard, .cutPaste, .shelf, .cleaner, .uninstaller, .homebrew, .appUpdates: return .orange
+        case .screenshot, .media: return .red
+        case .radialMenu, .commandBar, .quickTools, .urlCleaner, .killProcess, .portManager: return .teal
+        case .releaseNotes, .support: return .blue
+        case .advanced, .about: return Color(nsColor: .systemGray)
+        }
+    }
+
+    static func color(forSymbol symbol: String) -> Color {
+        NativeSettingsIconBadge.symbolColor(for: symbol)
+    }
+}
+
+/// Native macOS System Settings squircle icon badge (SF Symbol in white over a
+/// subtle top-lit semantic color gradient with crisp hairline edge).
+struct NativeSettingsIconBadge: View {
+    let symbol: String
+    let color: Color
+    var size: CGFloat = 20
+    var iconSize: CGFloat = 10.5
+    var cornerRadius: CGFloat = 5.5
+
+    static func symbolColor(for symbol: String) -> Color {
+        let s = symbol.lowercased()
+        if s.contains("battery") || s.contains("bolt") || s.contains("cup.and.saucer") || s.contains("leaf") {
+            return .green
+        }
+        if s.contains("display") || s.contains("sun") || s.contains("tv") || s.contains("pip") {
+            return .cyan
+        }
+        if s.contains("speaker") || s.contains("waveform") || s.contains("music") || s.contains("mic") || s.contains("headphones") {
+            return .pink
+        }
+        if s.contains("keyboard") || s.contains("mouse") || s.contains("command") || s.contains("cursorarrow") || s.contains("hand") {
+            return .purple
+        }
+        if s.contains("trash") || s.contains("folder") || s.contains("doc") || s.contains("archivebox") || s.contains("shippingbox") || s.contains("clipboard") {
+            return .orange
+        }
+        if s.contains("camera") || s.contains("video") || s.contains("record") || s.contains("photo") {
+            return .red
+        }
+        if s.contains("cpu") || s.contains("memory") || s.contains("thermometer") || s.contains("fan") || s.contains("gauge") || s.contains("sparkles") {
+            return .indigo
+        }
+        if s.contains("wifi") || s.contains("network") || s.contains("antenna") {
+            return .teal
+        }
+        return .accentColor
+    }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [color.opacity(0.88), color],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5)
+            Image(systemName: symbol)
+                .font(.system(size: iconSize, weight: .semibold))
+                .foregroundStyle(.white)
+                .symbolRenderingMode(.hierarchical)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 /// One rounded group of related controls on a redesigned Settings page, with
-/// an optional heading. The same card the Dynamic Island page draws, so the
-/// pages read as one design.
+/// an optional heading. Styled to match native macOS grouped Settings panels.
 struct SettingsCard<Content: View>: View {
     let title: String?
     let content: Content
+    @Environment(\.colorScheme) private var colorScheme
 
     init(title: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -16,15 +122,24 @@ struct SettingsCard<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 12) {
             if let title {
-                Text(title).font(.headline)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
             }
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(colorScheme == .dark ? 0.52 : 0.88))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5)
+        )
     }
 }
 
@@ -38,14 +153,17 @@ struct SettingsRow<Accessory: View>: View {
     let title: String
     let badge: String?
     let caption: String?
+    let iconTint: Color?
     let accessory: Accessory
 
     init(symbol: String?, title: String, badge: String? = nil, caption: String? = nil,
+         iconTint: Color? = nil,
          @ViewBuilder accessory: () -> Accessory) {
         self.symbol = symbol
         self.title = title
         self.badge = badge
         self.caption = caption
+        self.iconTint = iconTint
         self.accessory = accessory()
     }
 
@@ -55,12 +173,13 @@ struct SettingsRow<Accessory: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(title)
+                        .font(.system(size: 13, weight: .regular))
                     if let badge {
                         Text(badge)
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
                             .foregroundStyle(Color.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
                             .background(Capsule().fill(Color.accentColor))
                             .accessibilityHidden(true)
                     }
@@ -80,20 +199,25 @@ struct SettingsRow<Accessory: View>: View {
     @ViewBuilder
     private var iconTile: some View {
         if let symbol {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 26, height: 26)
-                .background(Color.accentColor.opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            NativeSettingsIconBadge(
+                symbol: symbol,
+                color: iconTint ?? NativeSettingsIconBadge.symbolColor(for: symbol),
+                size: 26,
+                iconSize: 12.5,
+                cornerRadius: 6.5
+            )
         } else {
             // The menu bar draws the glyph white on a dark bar; the badge keeps
             // that pairing so it reads as the same icon in both appearances.
             MenuBarGlyph()
                 .frame(width: 17, height: 13)
                 .frame(width: 26, height: 26)
-                .background(Color.black.opacity(0.82),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(Color.black.opacity(0.84),
+                            in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                )
         }
     }
 }

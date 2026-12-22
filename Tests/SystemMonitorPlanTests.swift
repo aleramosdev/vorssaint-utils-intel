@@ -15,6 +15,7 @@ enum SystemMonitorPlanTests {
         var notchAccessoryMonitoring = false
         var widgetBatteryMonitoring = false
         var widgetSystemMonitoring = false
+        var widgetNetworkMonitoring = false
         static var fanTelemetryAvailable: Bool { true }
     }
 
@@ -168,5 +169,23 @@ enum SystemMonitorPlanTests {
         suite.expect(!gatedWidgetPlan.needCPU && !gatedWidgetPlan.needCPUTemperature && gatedWidgetPlan.needMemory,
                      "desktop system widget still respects feature availability gates")
         monitor.widgetSystemMonitoring = false
+
+        // Desktop Network widget enables network sampling independently without
+        // waking CPU, memory, disk, power or GPU samplers, while respecting its feature gate.
+        defaults.set(true, forKey: AppFeature.monitorNetwork.availabilityKey)
+        defaults.set(false, forKey: DefaultsKey.menuBarNetwork)
+        monitor.widgetNetworkMonitoring = true
+        let widgetNetworkPlan = monitor.currentPlan(defaults: defaults)
+        suite.expect(widgetNetworkPlan.needNetwork
+                     && !widgetNetworkPlan.needCPU
+                     && !widgetNetworkPlan.needMemory
+                     && !widgetNetworkPlan.needDisk
+                     && !widgetNetworkPlan.needPower
+                     && !widgetNetworkPlan.needGPUUsage,
+                     "desktop network widget enables network sampling without waking other samplers")
+        defaults.set(false, forKey: AppFeature.monitorNetwork.availabilityKey)
+        suite.expect(!monitor.currentPlan(defaults: defaults).needNetwork,
+                     "desktop network widget respects the monitorNetwork feature availability gate")
+        monitor.widgetNetworkMonitoring = false
     }
 }

@@ -150,6 +150,7 @@ final class SystemMonitor: ObservableObject {
     private var notchAccessoryMonitoring = false
     private var widgetBatteryMonitoring = false
     private var widgetSystemMonitoring = false
+    private var widgetNetworkMonitoring = false
     private var menuBarActive = false
     private var alertsActive = false
     private var refreshInFlight = false
@@ -305,17 +306,20 @@ final class SystemMonitor: ObservableObject {
         }
     }
 
-    /// Keeps battery and/or system telemetry active while the user has
+    /// Keeps battery, system and/or network telemetry active while the user has
     /// Vorssaint desktop widgets installed or is inspecting Settings > Widgets.
-    func setWidgetMonitoring(batteries: Bool, system: Bool) {
+    func setWidgetMonitoring(batteries: Bool, system: Bool, network: Bool = false) {
         runOnMain { [weak self] in
             guard let self,
-                  self.widgetBatteryMonitoring != batteries || self.widgetSystemMonitoring != system else { return }
+                  self.widgetBatteryMonitoring != batteries
+                      || self.widgetSystemMonitoring != system
+                      || self.widgetNetworkMonitoring != network else { return }
             self.widgetBatteryMonitoring = batteries
             self.widgetSystemMonitoring = system
+            self.widgetNetworkMonitoring = network
             self.stopTimerIfIdle()
             self.ensureTimer()
-            if batteries || system { self.refresh(suppressImmediateGPU: true) }
+            if batteries || system || network { self.refresh(suppressImmediateGPU: true) }
         }
     }
 
@@ -324,7 +328,9 @@ final class SystemMonitor: ObservableObject {
     func setWidgetBatteryMonitoring(_ enabled: Bool) {
         runOnMain { [weak self] in
             guard let self else { return }
-            self.setWidgetMonitoring(batteries: enabled, system: self.widgetSystemMonitoring)
+            self.setWidgetMonitoring(batteries: enabled,
+                                     system: self.widgetSystemMonitoring,
+                                     network: self.widgetNetworkMonitoring)
         }
     }
 
@@ -510,7 +516,7 @@ final class SystemMonitor: ObservableObject {
     /// independent surfaces cannot desync.
     private var fullMonitorVisible: Bool { panelClients > 0 }
 
-    private var shouldRun: Bool { fullMonitorVisible || menuPanelNeeds.any || notchDetailNeeds.any || notchVisible || notchAccessoryMonitoring || widgetBatteryMonitoring || widgetSystemMonitoring || menuBarActive || alertsActive }
+    private var shouldRun: Bool { fullMonitorVisible || menuPanelNeeds.any || notchDetailNeeds.any || notchVisible || notchAccessoryMonitoring || widgetBatteryMonitoring || widgetSystemMonitoring || widgetNetworkMonitoring || menuBarActive || alertsActive }
 
     private func shouldSample(defaults: UserDefaults = .standard) -> Bool {
         shouldRun && currentPlan(defaults: defaults).any
@@ -602,7 +608,7 @@ final class SystemMonitor: ObservableObject {
             && defaults.bool(forKey: DefaultsKey.monitorSysCPU)
             && defaults.bool(forKey: DefaultsKey.monitorSysCPUCores)
         plan.needMemory = panelMemory || defaults.bool(forKey: DefaultsKey.menuBarMemory) || alertMemory || widgetSystemMonitoring
-        plan.needNetwork = panelNeedsNetwork || defaults.bool(forKey: DefaultsKey.menuBarNetwork)
+        plan.needNetwork = panelNeedsNetwork || defaults.bool(forKey: DefaultsKey.menuBarNetwork) || widgetNetworkMonitoring
         plan.needDisk = panelNeedsDisk
             || defaults.bool(forKey: DefaultsKey.menuBarDiskUsage)
             || defaults.bool(forKey: DefaultsKey.menuBarDiskActivity)
@@ -628,11 +634,14 @@ final class SystemMonitor: ObservableObject {
         plan.needBatteryTemperature = hasInternalBattery && (
             (panelNeedsPower && defaults.bool(forKey: DefaultsKey.monitorPwrTemperature))
                 || menuPanelNeeds.batteryTemperature
-                || defaults.bool(forKey: DefaultsKey.menuBarBatteryTemperature) || alertBatteryTemperature)
+                || defaults.bool(forKey: DefaultsKey.menuBarBatteryTemperature)
+                || alertBatteryTemperature
+                || widgetSystemMonitoring)
         if defaults.bool(forKey: AppFeature.fanControl.availabilityKey),
            Self.fanTelemetryAvailable {
             plan.needFanSpeed = fullMonitorVisible || menuPanelNeeds.fanSpeed
                 || defaults.bool(forKey: DefaultsKey.menuBarFanSpeed)
+                || widgetSystemMonitoring
             plan.needFanSpeedMenuBar = defaults.bool(forKey: DefaultsKey.menuBarFanSpeed)
         }
         // The island preview in Settings shows the device card too; the
@@ -711,10 +720,12 @@ final class SystemMonitor: ObservableObject {
         var desired = MonitorSamplingPolicy.wakeTicks(for: Self.neededKinds(of: plan),
                                                       intervalSeconds: intervalSeconds,
                                                       foreground: foreground)
-        if widgetSystemMonitoring && !foreground && !menuBarActive && !alertsActive {
-            // Desktop System Monitor widget uses a slower background stride (~8 s),
-            // staying safely below readCPUUsage's 12.5 s gap guard and DiskSampler.maxGap (15 s).
-            let widgetWakeTicks = max(1, Int(floor(8.0 / Double(max(1, intervalSeconds)))))
+        if (widgetSystemMonitoring || widgetNetworkMonitoring) && !foreground && !menuBarActive && !alertsActive {
+            // Desktop widgets use a slower background stride: ~6 s when Network
+            // is active (safely below NetworkSampler.maxGap = 10 s), or ~8 s for
+            // system-only (below readCPUUsage's 12.5 s and DiskSampler's 15 s).
+            let targetSeconds = widgetNetworkMonitoring ? 6.0 : 8.0
+            let widgetWakeTicks = max(1, Int(floor(targetSeconds / Double(max(1, intervalSeconds)))))
             desired = max(desired, widgetWakeTicks)
         }
         guard desired != scheduledWakeTicks else { return }
@@ -785,17 +796,23 @@ final class SystemMonitor: ObservableObject {
         // measuring base intervals; mutated on main only, read by the queue
         // through the captured value.
         let tick = tickCount
-        let widgetOnlySystem = widgetSystemMonitoring && !foregroundSampling && !menuBarActive && !alertsActive
+        let widgetOnlySystem = (widgetSystemMonitoring || widgetNetworkMonitoring) && !foregroundSampling && !menuBarActive && !alertsActive
         var effectiveForcing = forcing
         if widgetOnlySystem {
             let wakeIndex = tick / max(1, scheduledWakeTicks)
-            effectiveForcing.insert(.disk)
-            if wakeIndex % 2 == 0 {
-                effectiveForcing.insert(.power)
-                effectiveForcing.insert(.temperature)
+            if widgetSystemMonitoring {
+                effectiveForcing.insert(.disk)
+                if wakeIndex % 2 == 0 {
+                    effectiveForcing.insert(.power)
+                    effectiveForcing.insert(.temperature)
+                    effectiveForcing.insert(.fanSpeed)
+                }
+                if wakeIndex % 8 == 0 {
+                    effectiveForcing.insert(.peripheralBattery)
+                }
             }
-            if wakeIndex % 8 == 0 {
-                effectiveForcing.insert(.peripheralBattery)
+            if widgetNetworkMonitoring {
+                effectiveForcing.insert(.network)
             }
         }
         tickCount &+= scheduledWakeTicks

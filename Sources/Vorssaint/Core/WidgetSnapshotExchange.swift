@@ -11,6 +11,17 @@ enum VorssaintWidgetKind {
     static let system = "dev.aleramos.vorssaint-utils-intel.widget.system"
     static let ai = "dev.aleramos.vorssaint-utils-intel.widget.ai"
     static let controls = "dev.aleramos.vorssaint-utils-intel.widget.controls"
+    static let memory = "dev.aleramos.vorssaint-utils-intel.widget.memory"
+    static let network = "dev.aleramos.vorssaint-utils-intel.widget.network"
+    static let storage = "dev.aleramos.vorssaint-utils-intel.widget.storage"
+    static let thermals = "dev.aleramos.vorssaint-utils-intel.widget.thermals"
+    static let display = "dev.aleramos.vorssaint-utils-intel.widget.display"
+    static let power = "dev.aleramos.vorssaint-utils-intel.widget.power"
+
+    static let all: [String] = [
+        batteries, system, ai, controls,
+        memory, network, storage, thermals, display, power,
+    ]
 }
 
 /// Interactive Desktop Widget commands sent from the sandboxed WidgetKit
@@ -22,6 +33,9 @@ enum WidgetActionCommand: String, Sendable {
     case cycleDisplayProfile
     case refreshBatteries
     case cycleWorkspaceProfile
+    case toggleDisplayBlackout
+    case toggleBatteryTopUp
+    case refreshAllWidgets
 }
 
 /// Zero-TCC, zero-App-Group IPC bridge between the unsandboxed Vorssaint Utils Intel host
@@ -63,7 +77,7 @@ enum WidgetSnapshotExchange {
     }
 
     static let snapshotKey = "snapshot" as CFString
-    static let maximumPayloadBytes = 48 * 1024
+    static let maximumPayloadBytes = 64 * 1024
 
     static func encodeBounded(_ snapshot: VorssaintWidgetSnapshot) throws -> Data {
         let encoder = JSONEncoder()
@@ -86,6 +100,14 @@ enum WidgetSnapshotExchange {
                 ai.monthTopProviders = Array(monthProviders.prefix(4))
             }
             trimmed.ai = ai
+        }
+        if var memory = trimmed.memory, memory.topProcesses.count > 3 {
+            memory.topProcesses = Array(memory.topProcesses.prefix(3))
+            trimmed.memory = memory
+        }
+        if var storage = trimmed.storage, storage.volumes.count > 4 {
+            storage.volumes = Array(storage.volumes.prefix(4))
+            trimmed.storage = storage
         }
         let compact = try encoder.encode(trimmed)
         guard compact.count <= maximumPayloadBytes else {
@@ -135,6 +157,18 @@ struct WidgetReloadPolicy {
     var aiPeriodicInterval: TimeInterval = 300
     var aiMinCooldown: TimeInterval = 45
     var controlsPeriodicInterval: TimeInterval = 300
+    var memoryPeriodicInterval: TimeInterval = 300
+    var memoryMinCooldown: TimeInterval = 60
+    var networkPeriodicInterval: TimeInterval = 300
+    var networkMinCooldown: TimeInterval = 45
+    var storagePeriodicInterval: TimeInterval = 300
+    var storageMinCooldown: TimeInterval = 90
+    var thermalsPeriodicInterval: TimeInterval = 300
+    var thermalsMinCooldown: TimeInterval = 60
+    var displayPeriodicInterval: TimeInterval = 300
+    var displayMinCooldown: TimeInterval = 30
+    var powerPeriodicInterval: TimeInterval = 300
+    var powerMinCooldown: TimeInterval = 45
 
     private var hasInitialized = false
     private var lastReloadedLanguage: String?
@@ -143,11 +177,23 @@ struct WidgetReloadPolicy {
     private var lastReloadedSystem: WidgetSystemMetrics?
     private var lastReloadedAI: WidgetAIUsageSummary?
     private var lastReloadedControls: WidgetQuickControlsState?
+    private var lastReloadedMemory: WidgetMemoryMetrics?
+    private var lastReloadedNetwork: WidgetNetworkMetrics?
+    private var lastReloadedStorage: WidgetStorageMetrics?
+    private var lastReloadedThermals: WidgetThermalsMetrics?
+    private var lastReloadedDisplay: WidgetDisplayMetrics?
+    private var lastReloadedPower: WidgetPowerMetrics?
 
     private var lastBatteryReload: Date = .distantPast
     private var lastSystemReload: Date = .distantPast
     private var lastAIReload: Date = .distantPast
     private var lastControlsReload: Date = .distantPast
+    private var lastMemoryReload: Date = .distantPast
+    private var lastNetworkReload: Date = .distantPast
+    private var lastStorageReload: Date = .distantPast
+    private var lastThermalsReload: Date = .distantPast
+    private var lastDisplayReload: Date = .distantPast
+    private var lastPowerReload: Date = .distantPast
 
     init() {}
 
@@ -159,10 +205,22 @@ struct WidgetReloadPolicy {
         lastReloadedSystem = snapshot.system
         lastReloadedAI = snapshot.ai
         lastReloadedControls = snapshot.quickControls
+        lastReloadedMemory = snapshot.memory
+        lastReloadedNetwork = snapshot.network
+        lastReloadedStorage = snapshot.storage
+        lastReloadedThermals = snapshot.thermals
+        lastReloadedDisplay = snapshot.display
+        lastReloadedPower = snapshot.power
         lastBatteryReload = now
         lastSystemReload = now
         lastAIReload = now
         lastControlsReload = now
+        lastMemoryReload = now
+        lastNetworkReload = now
+        lastStorageReload = now
+        lastThermalsReload = now
+        lastDisplayReload = now
+        lastPowerReload = now
     }
 
     mutating func recordControlsReload(_ controls: WidgetQuickControlsState?, now: Date) {
@@ -170,15 +228,20 @@ struct WidgetReloadPolicy {
         lastControlsReload = now
     }
 
+    mutating func recordDisplayReload(_ display: WidgetDisplayMetrics?, now: Date) {
+        lastReloadedDisplay = display
+        lastDisplayReload = now
+    }
+
+    mutating func recordPowerReload(_ power: WidgetPowerMetrics?, now: Date) {
+        lastReloadedPower = power
+        lastPowerReload = now
+    }
+
     mutating func kindsToReload(for next: VorssaintWidgetSnapshot, now: Date) -> Set<String> {
         guard hasInitialized else {
             recordFullReload(for: next, now: now)
-            return [
-                VorssaintWidgetKind.batteries,
-                VorssaintWidgetKind.system,
-                VorssaintWidgetKind.ai,
-                VorssaintWidgetKind.controls,
-            ]
+            return Set(VorssaintWidgetKind.all)
         }
 
         var kinds: Set<String> = []
@@ -186,12 +249,7 @@ struct WidgetReloadPolicy {
         let globalChanged = (lastReloadedLanguage != next.language)
             || (lastReloadedPreferences != next.effectivePreferences)
         if globalChanged {
-            kinds.formUnion([
-                VorssaintWidgetKind.batteries,
-                VorssaintWidgetKind.system,
-                VorssaintWidgetKind.ai,
-                VorssaintWidgetKind.controls,
-            ])
+            kinds.formUnion(VorssaintWidgetKind.all)
         }
 
         if !kinds.contains(VorssaintWidgetKind.controls) {
@@ -212,6 +270,30 @@ struct WidgetReloadPolicy {
         if !kinds.contains(VorssaintWidgetKind.ai),
            shouldReloadAI(previous: lastReloadedAI, next: next.ai, now: now) {
             kinds.insert(VorssaintWidgetKind.ai)
+        }
+        if !kinds.contains(VorssaintWidgetKind.memory),
+           shouldReloadMemory(previous: lastReloadedMemory, next: next.memory, now: now) {
+            kinds.insert(VorssaintWidgetKind.memory)
+        }
+        if !kinds.contains(VorssaintWidgetKind.network),
+           shouldReloadNetwork(previous: lastReloadedNetwork, next: next.network, now: now) {
+            kinds.insert(VorssaintWidgetKind.network)
+        }
+        if !kinds.contains(VorssaintWidgetKind.storage),
+           shouldReloadStorage(previous: lastReloadedStorage, next: next.storage, now: now) {
+            kinds.insert(VorssaintWidgetKind.storage)
+        }
+        if !kinds.contains(VorssaintWidgetKind.thermals),
+           shouldReloadThermals(previous: lastReloadedThermals, next: next.thermals, now: now) {
+            kinds.insert(VorssaintWidgetKind.thermals)
+        }
+        if !kinds.contains(VorssaintWidgetKind.display),
+           shouldReloadDisplay(previous: lastReloadedDisplay, next: next.display, now: now) {
+            kinds.insert(VorssaintWidgetKind.display)
+        }
+        if !kinds.contains(VorssaintWidgetKind.power),
+           shouldReloadPower(previous: lastReloadedPower, next: next.power, now: now) {
+            kinds.insert(VorssaintWidgetKind.power)
         }
 
         // Update each kind's baseline ONLY when that kind is actually reloaded.
@@ -237,6 +319,30 @@ struct WidgetReloadPolicy {
         if kinds.contains(VorssaintWidgetKind.controls) {
             lastReloadedControls = next.quickControls
             lastControlsReload = now
+        }
+        if kinds.contains(VorssaintWidgetKind.memory) {
+            lastReloadedMemory = next.memory
+            lastMemoryReload = now
+        }
+        if kinds.contains(VorssaintWidgetKind.network) {
+            lastReloadedNetwork = next.network
+            lastNetworkReload = now
+        }
+        if kinds.contains(VorssaintWidgetKind.storage) {
+            lastReloadedStorage = next.storage
+            lastStorageReload = now
+        }
+        if kinds.contains(VorssaintWidgetKind.thermals) {
+            lastReloadedThermals = next.thermals
+            lastThermalsReload = now
+        }
+        if kinds.contains(VorssaintWidgetKind.display) {
+            lastReloadedDisplay = next.display
+            lastDisplayReload = now
+        }
+        if kinds.contains(VorssaintWidgetKind.power) {
+            lastReloadedPower = next.power
+            lastPowerReload = now
         }
         return kinds
     }
@@ -312,6 +418,170 @@ struct WidgetReloadPolicy {
         if previous?.monthTokens != next?.monthTokens { return true }
         if previous?.monthRequests != next?.monthRequests { return true }
         if abs((previous?.monthCostUSD ?? 0) - (next?.monthCostUSD ?? 0)) >= 0.01 { return true }
+        return false
+    }
+
+    private func shouldReloadMemory(previous: WidgetMemoryMetrics?,
+                                    next: WidgetMemoryMetrics?,
+                                    now: Date) -> Bool {
+        let elapsed = now.timeIntervalSince(lastMemoryReload)
+        if previous == nil && next != nil { return true }
+        if elapsed >= memoryPeriodicInterval { return true }
+        guard let previous, let next else { return false }
+        if previous.pressureLevel != next.pressureLevel { return true }
+        guard elapsed >= memoryMinCooldown else { return false }
+        if abs(previous.usedPercent - next.usedPercent) >= 8 { return true }
+        if previous.topProcesses.first?.id != next.topProcesses.first?.id { return true }
+        if (previous.swapUsedGB == nil) != (next.swapUsedGB == nil) { return true }
+        if let oldSwap = previous.swapUsedGB, let newSwap = next.swapUsedGB, abs(oldSwap - newSwap) >= 0.5 {
+            return true
+        }
+        return false
+    }
+
+    private func shouldReloadNetwork(previous: WidgetNetworkMetrics?,
+                                     next: WidgetNetworkMetrics?,
+                                     now: Date) -> Bool {
+        let elapsed = now.timeIntervalSince(lastNetworkReload)
+        if previous == nil && next != nil { return true }
+        if elapsed >= networkPeriodicInterval { return true }
+        guard let previous, let next else { return false }
+        if previous.isConnected != next.isConnected
+            || previous.isWiFi != next.isWiFi
+            || previous.ssid != next.ssid
+            || previous.interfaceName != next.interfaceName
+            || previous.localIP != next.localIP {
+            return true
+        }
+        guard elapsed >= networkMinCooldown else { return false }
+        if previous.band != next.band { return true }
+        if (previous.rssi == nil) != (next.rssi == nil) { return true }
+        if let oldRSSI = previous.rssi, let newRSSI = next.rssi, abs(oldRSSI - newRSSI) >= 8 {
+            return true
+        }
+        if abs((previous.downBytesPerSec ?? 0) - (next.downBytesPerSec ?? 0)) >= 256 * 1024 {
+            return true
+        }
+        if abs((previous.upBytesPerSec ?? 0) - (next.upBytesPerSec ?? 0)) >= 256 * 1024 {
+            return true
+        }
+        return false
+    }
+
+    private func shouldReloadStorage(previous: WidgetStorageMetrics?,
+                                     next: WidgetStorageMetrics?,
+                                     now: Date) -> Bool {
+        let elapsed = now.timeIntervalSince(lastStorageReload)
+        if previous == nil && next != nil { return true }
+        if elapsed >= storagePeriodicInterval { return true }
+        guard let previous, let next else { return false }
+        if previous.volumes.map(\.id) != next.volumes.map(\.id)
+            || previous.ssdCriticalWarning != next.ssdCriticalWarning {
+            return true
+        }
+        guard elapsed >= storageMinCooldown else { return false }
+        if previous.ssdHealthPercent != next.ssdHealthPercent { return true }
+        if previous.localSnapshotsCount != next.localSnapshotsCount { return true }
+        if let oldPurge = previous.purgeableGB, let newPurge = next.purgeableGB, abs(oldPurge - newPurge) >= 2.0 {
+            return true
+        }
+        for (lhs, rhs) in zip(previous.volumes, next.volumes) {
+            if abs(lhs.usedPercent - rhs.usedPercent) >= 2 || abs(lhs.freeGB - rhs.freeGB) >= 2.0 {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func shouldReloadThermals(previous: WidgetThermalsMetrics?,
+                                      next: WidgetThermalsMetrics?,
+                                      now: Date) -> Bool {
+        let elapsed = now.timeIntervalSince(lastThermalsReload)
+        if previous == nil && next != nil { return true }
+        if elapsed >= thermalsPeriodicInterval { return true }
+        guard let previous, let next else { return false }
+        if previous.temperatureUnit != next.temperatureUnit { return true }
+        let prevThrottled = (previous.cpuSpeedLimitPercent ?? 100) < 100
+        let nextThrottled = (next.cpuSpeedLimitPercent ?? 100) < 100
+        if prevThrottled != nextThrottled { return true }
+        guard elapsed >= thermalsMinCooldown else { return false }
+        if previous.cpuSpeedLimitPercent != next.cpuSpeedLimitPercent { return true }
+        if (previous.cpuTempC == nil) != (next.cpuTempC == nil) { return true }
+        if let oldCPU = previous.cpuTempC, let newCPU = next.cpuTempC, abs(oldCPU - newCPU) >= 4.0 {
+            return true
+        }
+        if (previous.gpuTempC == nil) != (next.gpuTempC == nil) { return true }
+        if let oldGPU = previous.gpuTempC, let newGPU = next.gpuTempC, abs(oldGPU - newGPU) >= 4.0 {
+            return true
+        }
+        if previous.fanRPMs.count != next.fanRPMs.count { return true }
+        for (lhs, rhs) in zip(previous.fanRPMs, next.fanRPMs) {
+            if abs(lhs - rhs) >= 300 { return true }
+        }
+        if let oldPct = previous.fanMaxPercent, let newPct = next.fanMaxPercent, abs(oldPct - newPct) >= 10 {
+            return true
+        }
+        if let oldWatts = previous.systemWatts, let newWatts = next.systemWatts, abs(oldWatts - newWatts) >= 5.0 {
+            return true
+        }
+        return false
+    }
+
+    private func shouldReloadDisplay(previous: WidgetDisplayMetrics?,
+                                     next: WidgetDisplayMetrics?,
+                                     now: Date) -> Bool {
+        let elapsed = now.timeIntervalSince(lastDisplayReload)
+        if previous == nil && next != nil { return true }
+        if elapsed >= displayPeriodicInterval { return true }
+        guard let previous, let next else { return false }
+        if previous.blackoutActive != next.blackoutActive
+            || previous.displayCount != next.displayCount
+            || previous.primaryDisplayName != next.primaryDisplayName
+            || previous.logicalWidth != next.logicalWidth
+            || previous.logicalHeight != next.logicalHeight
+            || previous.refreshHz != next.refreshHz
+            || previous.isHiDPI != next.isHiDPI
+            || previous.activeDisplayProfileName != next.activeDisplayProfileName
+            || previous.activeWorkspaceProfileName != next.activeWorkspaceProfileName
+            || previous.displayProfilesCount != next.displayProfilesCount
+            || previous.workspaceProfilesCount != next.workspaceProfilesCount {
+            return true
+        }
+        guard elapsed >= displayMinCooldown else { return false }
+        if (previous.brightnessPercent == nil) != (next.brightnessPercent == nil) { return true }
+        if let oldB = previous.brightnessPercent, let newB = next.brightnessPercent, abs(oldB - newB) >= 5 {
+            return true
+        }
+        return false
+    }
+
+    private func shouldReloadPower(previous: WidgetPowerMetrics?,
+                                   next: WidgetPowerMetrics?,
+                                   now: Date) -> Bool {
+        let elapsed = now.timeIntervalSince(lastPowerReload)
+        if previous == nil && next != nil { return true }
+        if elapsed >= powerPeriodicInterval { return true }
+        guard let previous, let next else { return false }
+        if previous.hasBattery != next.hasBattery
+            || previous.isCharging != next.isCharging
+            || previous.externalPower != next.externalPower
+            || previous.chargeLimitEnabled != next.chargeLimitEnabled
+            || previous.chargeLimitPercent != next.chargeLimitPercent
+            || previous.topUpActive != next.topUpActive
+            || previous.adapterWatts != next.adapterWatts {
+            return true
+        }
+        guard elapsed >= powerMinCooldown else { return false }
+        if (previous.percent == nil) != (next.percent == nil) { return true }
+        if let oldPct = previous.percent, let newPct = next.percent, abs(oldPct - newPct) >= 1 {
+            return true
+        }
+        if previous.healthPercent != next.healthPercent || previous.cycleCount != next.cycleCount {
+            return true
+        }
+        if let oldW = previous.batteryWatts, let newW = next.batteryWatts, abs(oldW - newW) >= 3.0 {
+            return true
+        }
         return false
     }
 }

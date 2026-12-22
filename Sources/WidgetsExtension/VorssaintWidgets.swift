@@ -17,6 +17,12 @@ struct VorssaintWidgetsBundle: WidgetBundle {
         VorssaintSystemWidget()
         VorssaintAIWidget()
         VorssaintQuickControlsWidget()
+        VorssaintMemoryWidget()
+        VorssaintNetworkWidget()
+        VorssaintStorageWidget()
+        VorssaintThermalsWidget()
+        VorssaintDisplayWidget()
+        VorssaintPowerWidget()
     }
 }
 
@@ -133,6 +139,66 @@ struct QuickControlsWidgetConfigIntent: WidgetConfigurationIntent {
     var colorTheme: WidgetColorThemeChoice
 }
 
+struct MemoryWidgetConfigIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Memory & Swap Widget"
+    static let description = IntentDescription("Customize color style and top process visibility.")
+
+    @Parameter(title: "Color Style", default: .appDefault)
+    var colorTheme: WidgetColorThemeChoice
+
+    @Parameter(title: "Show Swap Usage", default: true)
+    var showSwap: Bool
+
+    @Parameter(title: "Show Top Processes", default: true)
+    var showTopProcesses: Bool
+}
+
+struct NetworkWidgetConfigIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Wi-Fi & Network Widget"
+    static let description = IntentDescription("Customize color style and network telemetry details.")
+
+    @Parameter(title: "Color Style", default: .appDefault)
+    var colorTheme: WidgetColorThemeChoice
+
+    @Parameter(title: "Show Local IP", default: true)
+    var showLocalIP: Bool
+}
+
+struct StorageWidgetConfigIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Storage & SSD Widget"
+    static let description = IntentDescription("Customize color style and storage health details.")
+
+    @Parameter(title: "Color Style", default: .appDefault)
+    var colorTheme: WidgetColorThemeChoice
+
+    @Parameter(title: "Show Purgeable Space", default: true)
+    var showPurgeable: Bool
+}
+
+struct ThermalsWidgetConfigIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Thermals & Fans Widget"
+    static let description = IntentDescription("Customize color style and thermal telemetry.")
+
+    @Parameter(title: "Color Style", default: .appDefault)
+    var colorTheme: WidgetColorThemeChoice
+}
+
+struct DisplayWidgetConfigIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Display & Workspaces Widget"
+    static let description = IntentDescription("Customize color style for display and workspace controls.")
+
+    @Parameter(title: "Color Style", default: .appDefault)
+    var colorTheme: WidgetColorThemeChoice
+}
+
+struct PowerWidgetConfigIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Power & Charger Widget"
+    static let description = IntentDescription("Customize color style for battery health and charge limit controls.")
+
+    @Parameter(title: "Color Style", default: .appDefault)
+    var colorTheme: WidgetColorThemeChoice
+}
+
 // MARK: - Interactive Desktop Widget Actions
 
 private enum WidgetActionDispatcher {
@@ -195,6 +261,36 @@ struct WidgetRefreshBatteriesIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         await WidgetActionDispatcher.send(.refreshBatteries)
+        return .result()
+    }
+}
+
+struct WidgetToggleDisplayBlackoutIntent: AppIntent {
+    static let title: LocalizedStringResource = "Toggle OLED Blackout"
+    static let openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult {
+        await WidgetActionDispatcher.send(.toggleDisplayBlackout)
+        return .result()
+    }
+}
+
+struct WidgetToggleBatteryTopUpIntent: AppIntent {
+    static let title: LocalizedStringResource = "Toggle Battery Top-Up"
+    static let openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult {
+        await WidgetActionDispatcher.send(.toggleBatteryTopUp)
+        return .result()
+    }
+}
+
+struct WidgetRefreshAllIntent: AppIntent {
+    static let title: LocalizedStringResource = "Refresh All Widgets"
+    static let openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult {
+        await WidgetActionDispatcher.send(.refreshAllWidgets)
         return .result()
     }
 }
@@ -305,7 +401,121 @@ private struct SystemWidgetEntry: TimelineEntry {
 
     var showGPUTemp: Bool { configuration.showGPUTemperature && prefs.showSystemGPUTemp }
     var showDiskFree: Bool { configuration.showDiskFree && prefs.showSystemDiskFree }
-    var showSSDHealth: Bool { configuration.showSSDHealth }
+    var showSSDHealth: Bool { configuration.showSSDHealth && prefs.showSystemSSDHealth }
+}
+
+private struct MemoryWidgetEntry: TimelineEntry {
+    static let maxFreshness: TimeInterval = 1800
+
+    let date: Date
+    let snapshot: VorssaintWidgetSnapshot?
+    let configuration: MemoryWidgetConfigIntent
+
+    var strings: WidgetStrings {
+        if let code = snapshot?.language, !code.isEmpty { return WidgetStrings.localized(code) }
+        return WidgetStrings.systemDefault
+    }
+    var prefs: WidgetPreferencesSnapshot { snapshot?.effectivePreferences ?? WidgetPreferencesSnapshot() }
+    var resolvedTheme: WidgetColorTheme { WidgetStyle.resolveTheme(configuration.colorTheme, fallback: prefs.colorTheme) }
+    var freshMemory: WidgetMemoryMetrics? {
+        guard let snapshot, abs(date.timeIntervalSince(snapshot.generatedAt)) < Self.maxFreshness else { return nil }
+        return snapshot.memory
+    }
+}
+
+private struct NetworkWidgetEntry: TimelineEntry {
+    static let maxFreshness: TimeInterval = 1800
+
+    let date: Date
+    let snapshot: VorssaintWidgetSnapshot?
+    let configuration: NetworkWidgetConfigIntent
+
+    var strings: WidgetStrings {
+        if let code = snapshot?.language, !code.isEmpty { return WidgetStrings.localized(code) }
+        return WidgetStrings.systemDefault
+    }
+    var prefs: WidgetPreferencesSnapshot { snapshot?.effectivePreferences ?? WidgetPreferencesSnapshot() }
+    var resolvedTheme: WidgetColorTheme { WidgetStyle.resolveTheme(configuration.colorTheme, fallback: prefs.colorTheme) }
+    var freshNetwork: WidgetNetworkMetrics? {
+        guard let snapshot, abs(date.timeIntervalSince(snapshot.generatedAt)) < Self.maxFreshness else { return nil }
+        return snapshot.network
+    }
+}
+
+private struct StorageWidgetEntry: TimelineEntry {
+    static let maxFreshness: TimeInterval = 1800
+
+    let date: Date
+    let snapshot: VorssaintWidgetSnapshot?
+    let configuration: StorageWidgetConfigIntent
+
+    var strings: WidgetStrings {
+        if let code = snapshot?.language, !code.isEmpty { return WidgetStrings.localized(code) }
+        return WidgetStrings.systemDefault
+    }
+    var prefs: WidgetPreferencesSnapshot { snapshot?.effectivePreferences ?? WidgetPreferencesSnapshot() }
+    var resolvedTheme: WidgetColorTheme { WidgetStyle.resolveTheme(configuration.colorTheme, fallback: prefs.colorTheme) }
+    var freshStorage: WidgetStorageMetrics? {
+        guard let snapshot, abs(date.timeIntervalSince(snapshot.generatedAt)) < Self.maxFreshness else { return nil }
+        return snapshot.storage
+    }
+}
+
+private struct ThermalsWidgetEntry: TimelineEntry {
+    static let maxFreshness: TimeInterval = 1800
+
+    let date: Date
+    let snapshot: VorssaintWidgetSnapshot?
+    let configuration: ThermalsWidgetConfigIntent
+
+    var strings: WidgetStrings {
+        if let code = snapshot?.language, !code.isEmpty { return WidgetStrings.localized(code) }
+        return WidgetStrings.systemDefault
+    }
+    var prefs: WidgetPreferencesSnapshot { snapshot?.effectivePreferences ?? WidgetPreferencesSnapshot() }
+    var resolvedTheme: WidgetColorTheme { WidgetStyle.resolveTheme(configuration.colorTheme, fallback: prefs.colorTheme) }
+    var freshThermals: WidgetThermalsMetrics? {
+        guard let snapshot, abs(date.timeIntervalSince(snapshot.generatedAt)) < Self.maxFreshness else { return nil }
+        return snapshot.thermals
+    }
+}
+
+private struct DisplayWidgetEntry: TimelineEntry {
+    static let maxFreshness: TimeInterval = 1800
+
+    let date: Date
+    let snapshot: VorssaintWidgetSnapshot?
+    let configuration: DisplayWidgetConfigIntent
+
+    var strings: WidgetStrings {
+        if let code = snapshot?.language, !code.isEmpty { return WidgetStrings.localized(code) }
+        return WidgetStrings.systemDefault
+    }
+    var prefs: WidgetPreferencesSnapshot { snapshot?.effectivePreferences ?? WidgetPreferencesSnapshot() }
+    var resolvedTheme: WidgetColorTheme { WidgetStyle.resolveTheme(configuration.colorTheme, fallback: prefs.colorTheme) }
+    var freshDisplay: WidgetDisplayMetrics? {
+        guard let snapshot, abs(date.timeIntervalSince(snapshot.generatedAt)) < Self.maxFreshness else { return nil }
+        return snapshot.display
+    }
+}
+
+private struct PowerWidgetEntry: TimelineEntry {
+    static let maxFreshness: TimeInterval = 1800
+
+    let date: Date
+    let snapshot: VorssaintWidgetSnapshot?
+    let configuration: PowerWidgetConfigIntent
+
+    var strings: WidgetStrings {
+        if let code = snapshot?.language, !code.isEmpty { return WidgetStrings.localized(code) }
+        return WidgetStrings.systemDefault
+    }
+    var prefs: WidgetPreferencesSnapshot { snapshot?.effectivePreferences ?? WidgetPreferencesSnapshot() }
+    var resolvedTheme: WidgetColorTheme { WidgetStyle.resolveTheme(configuration.colorTheme, fallback: prefs.colorTheme) }
+    var freshPower: WidgetPowerMetrics? {
+        guard let snapshot, abs(date.timeIntervalSince(snapshot.generatedAt)) < Self.maxFreshness else { return nil }
+        return snapshot.power
+    }
 }
 
 private struct QuickControlsWidgetEntry: TimelineEntry {
@@ -540,6 +750,86 @@ private enum WidgetLocalPowerFallback {
                 activeWorkspaceProfileName: "Dev",
                 displayProfilesCount: 2,
                 workspaceProfilesCount: 2
+            ),
+            memory: WidgetMemoryMetrics(
+                usedPercent: 62,
+                usedGB: 9.9,
+                totalGB: 16.0,
+                appGB: 5.4,
+                wiredGB: 2.3,
+                compressedGB: 2.2,
+                cachedGB: 4.1,
+                swapUsedGB: 0.4,
+                pressureLevel: "normal",
+                topProcesses: [
+                    WidgetProcessMemoryEntry(id: "xcode", name: "Xcode", megabytes: 2480),
+                    WidgetProcessMemoryEntry(id: "safari", name: "Safari", megabytes: 1320),
+                    WidgetProcessMemoryEntry(id: "windowserver", name: "WindowServer", megabytes: 640),
+                ]
+            ),
+            network: WidgetNetworkMetrics(
+                isConnected: true,
+                isWiFi: true,
+                interfaceName: "en0",
+                ssid: "Studio-5G",
+                band: "5 GHz",
+                rssi: -52,
+                noise: -91,
+                txRateMbps: 866,
+                downBytesPerSec: 4_850_000,
+                upBytesPerSec: 920_000,
+                localIP: "192.168.1.42"
+            ),
+            storage: WidgetStorageMetrics(
+                volumes: [
+                    WidgetVolumeEntry(id: "/", name: "Macintosh HD", freeGB: 412, totalGB: 1000, isInternal: true),
+                    WidgetVolumeEntry(id: "/Volumes/StudioSSD", name: "Studio SSD", freeGB: 820, totalGB: 2000, isInternal: false),
+                ],
+                purgeableGB: 24.5,
+                localSnapshotsCount: 3,
+                ssdHealthPercent: 98,
+                ssdTempC: 39.0,
+                ssdCriticalWarning: false
+            ),
+            thermals: WidgetThermalsMetrics(
+                macModel: "MacBook Pro",
+                cpuTempC: 54.0,
+                gpuTempC: 48.0,
+                ssdTempC: 39.0,
+                batteryTempC: 31.0,
+                fanRPMs: [2160, 2000],
+                fanMaxPercent: 38,
+                systemWatts: 18.4,
+                cpuSpeedLimitPercent: 100,
+                temperatureUnit: "C"
+            ),
+            display: WidgetDisplayMetrics(
+                primaryDisplayName: "Studio Display",
+                logicalWidth: 2560,
+                logicalHeight: 1440,
+                refreshHz: 120,
+                isHiDPI: true,
+                brightnessPercent: 78,
+                displayCount: 2,
+                activeDisplayProfileName: "Studio 4K",
+                displayProfilesCount: 2,
+                activeWorkspaceProfileName: "Dev",
+                workspaceProfilesCount: 2,
+                blackoutActive: false
+            ),
+            power: WidgetPowerMetrics(
+                hasBattery: true,
+                percent: 80,
+                isCharging: false,
+                externalPower: true,
+                timeRemainingMinutes: nil,
+                healthPercent: 94,
+                cycleCount: 142,
+                batteryWatts: 0.0,
+                adapterWatts: 96,
+                chargeLimitEnabled: true,
+                chargeLimitPercent: 80,
+                topUpActive: false
             )
         )
     }
@@ -648,6 +938,126 @@ private struct QuickControlsTimelineProvider: AppIntentTimelineProvider {
     }
 }
 
+private struct MemoryTimelineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> MemoryWidgetEntry {
+        let preview = WidgetLocalPowerFallback.previewSnapshot
+        return MemoryWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: MemoryWidgetConfigIntent())
+    }
+    func snapshot(for configuration: MemoryWidgetConfigIntent, in context: Context) async -> MemoryWidgetEntry {
+        if context.isPreview {
+            let preview = WidgetLocalPowerFallback.previewSnapshot
+            return MemoryWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: configuration)
+        }
+        return MemoryWidgetEntry(date: Date(), snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+    }
+    func timeline(for configuration: MemoryWidgetConfigIntent, in context: Context) async -> Timeline<MemoryWidgetEntry> {
+        let now = Date()
+        let entry = MemoryWidgetEntry(date: now, snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now.addingTimeInterval(900)
+        return Timeline(entries: [entry], policy: .after(nextRefresh))
+    }
+}
+
+private struct NetworkTimelineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> NetworkWidgetEntry {
+        let preview = WidgetLocalPowerFallback.previewSnapshot
+        return NetworkWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: NetworkWidgetConfigIntent())
+    }
+    func snapshot(for configuration: NetworkWidgetConfigIntent, in context: Context) async -> NetworkWidgetEntry {
+        if context.isPreview {
+            let preview = WidgetLocalPowerFallback.previewSnapshot
+            return NetworkWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: configuration)
+        }
+        return NetworkWidgetEntry(date: Date(), snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+    }
+    func timeline(for configuration: NetworkWidgetConfigIntent, in context: Context) async -> Timeline<NetworkWidgetEntry> {
+        let now = Date()
+        let entry = NetworkWidgetEntry(date: now, snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now.addingTimeInterval(900)
+        return Timeline(entries: [entry], policy: .after(nextRefresh))
+    }
+}
+
+private struct StorageTimelineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> StorageWidgetEntry {
+        let preview = WidgetLocalPowerFallback.previewSnapshot
+        return StorageWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: StorageWidgetConfigIntent())
+    }
+    func snapshot(for configuration: StorageWidgetConfigIntent, in context: Context) async -> StorageWidgetEntry {
+        if context.isPreview {
+            let preview = WidgetLocalPowerFallback.previewSnapshot
+            return StorageWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: configuration)
+        }
+        return StorageWidgetEntry(date: Date(), snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+    }
+    func timeline(for configuration: StorageWidgetConfigIntent, in context: Context) async -> Timeline<StorageWidgetEntry> {
+        let now = Date()
+        let entry = StorageWidgetEntry(date: now, snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 30, to: now) ?? now.addingTimeInterval(1800)
+        return Timeline(entries: [entry], policy: .after(nextRefresh))
+    }
+}
+
+private struct ThermalsTimelineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> ThermalsWidgetEntry {
+        let preview = WidgetLocalPowerFallback.previewSnapshot
+        return ThermalsWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: ThermalsWidgetConfigIntent())
+    }
+    func snapshot(for configuration: ThermalsWidgetConfigIntent, in context: Context) async -> ThermalsWidgetEntry {
+        if context.isPreview {
+            let preview = WidgetLocalPowerFallback.previewSnapshot
+            return ThermalsWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: configuration)
+        }
+        return ThermalsWidgetEntry(date: Date(), snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+    }
+    func timeline(for configuration: ThermalsWidgetConfigIntent, in context: Context) async -> Timeline<ThermalsWidgetEntry> {
+        let now = Date()
+        let entry = ThermalsWidgetEntry(date: now, snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now.addingTimeInterval(900)
+        return Timeline(entries: [entry], policy: .after(nextRefresh))
+    }
+}
+
+private struct DisplayTimelineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> DisplayWidgetEntry {
+        let preview = WidgetLocalPowerFallback.previewSnapshot
+        return DisplayWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: DisplayWidgetConfigIntent())
+    }
+    func snapshot(for configuration: DisplayWidgetConfigIntent, in context: Context) async -> DisplayWidgetEntry {
+        if context.isPreview {
+            let preview = WidgetLocalPowerFallback.previewSnapshot
+            return DisplayWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: configuration)
+        }
+        return DisplayWidgetEntry(date: Date(), snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+    }
+    func timeline(for configuration: DisplayWidgetConfigIntent, in context: Context) async -> Timeline<DisplayWidgetEntry> {
+        let now = Date()
+        let entry = DisplayWidgetEntry(date: now, snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now.addingTimeInterval(900)
+        return Timeline(entries: [entry], policy: .after(nextRefresh))
+    }
+}
+
+private struct PowerTimelineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> PowerWidgetEntry {
+        let preview = WidgetLocalPowerFallback.previewSnapshot
+        return PowerWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: PowerWidgetConfigIntent())
+    }
+    func snapshot(for configuration: PowerWidgetConfigIntent, in context: Context) async -> PowerWidgetEntry {
+        if context.isPreview {
+            let preview = WidgetLocalPowerFallback.previewSnapshot
+            return PowerWidgetEntry(date: preview.generatedAt, snapshot: preview, configuration: configuration)
+        }
+        return PowerWidgetEntry(date: Date(), snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+    }
+    func timeline(for configuration: PowerWidgetConfigIntent, in context: Context) async -> Timeline<PowerWidgetEntry> {
+        let now = Date()
+        let entry = PowerWidgetEntry(date: now, snapshot: WidgetSnapshotExchange.snapshot(), configuration: configuration)
+        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now.addingTimeInterval(900)
+        return Timeline(entries: [entry], policy: .after(nextRefresh))
+    }
+}
+
 // MARK: - Formatting & Styling Helpers
 
 private enum WidgetStyle {
@@ -714,6 +1124,77 @@ private enum WidgetStyle {
             return "\(Int(f.rounded()))°F"
         }
         return "\(Int(celsius.rounded()))°C"
+    }
+
+    static func resolveTheme(_ choice: WidgetColorThemeChoice, fallback: WidgetColorTheme) -> WidgetColorTheme {
+        switch choice {
+        case .appDefault: return fallback
+        case .automatic: return .automatic
+        case .accent: return .accent
+        case .monochrome: return .monochrome
+        }
+    }
+
+    static func themedColor(_ color: Color,
+                            theme: WidgetColorTheme,
+                            renderingMode: WidgetRenderingMode) -> Color {
+        if renderingMode != .fullColor || theme == .monochrome { return .primary }
+        if theme == .accent { return .accentColor }
+        return color
+    }
+
+    static func thermalColor(celsius: Double?,
+                             theme: WidgetColorTheme,
+                             renderingMode: WidgetRenderingMode) -> Color {
+        guard let celsius else { return .secondary }
+        if renderingMode != .fullColor || theme == .monochrome { return .primary }
+        if theme == .accent { return .accentColor }
+        if celsius >= 88 { return .red }
+        if celsius >= 72 { return .orange }
+        return .green
+    }
+
+    static func pressureColor(_ level: String,
+                              theme: WidgetColorTheme,
+                              renderingMode: WidgetRenderingMode) -> Color {
+        if renderingMode != .fullColor || theme == .monochrome { return .primary }
+        if theme == .accent { return .accentColor }
+        switch level.lowercased() {
+        case "critical": return .red
+        case "warning": return .orange
+        default: return .green
+        }
+    }
+
+    static func formatGB(_ gb: Double, decimals: Int = 1) -> String {
+        if gb >= 1000 {
+            return String(format: "%.2f TB", locale: Locale.autoupdatingCurrent, gb / 1000.0)
+        }
+        if decimals == 0 || gb >= 100 {
+            return String(format: "%.0f GB", locale: Locale.autoupdatingCurrent, gb)
+        }
+        return String(format: "%.1f GB", locale: Locale.autoupdatingCurrent, gb)
+    }
+
+    static func formatMegabytes(_ mb: Int) -> String {
+        if mb >= 1024 {
+            return String(format: "%.1f GB", locale: Locale.autoupdatingCurrent, Double(mb) / 1024.0)
+        }
+        return "\(mb) MB"
+    }
+
+    static func formatSpeed(_ bytesPerSec: Double?) -> String {
+        guard let bytesPerSec, bytesPerSec.isFinite, bytesPerSec >= 0 else { return "--" }
+        if bytesPerSec >= 1_000_000_000 {
+            return String(format: "%.1f GB/s", locale: Locale.autoupdatingCurrent, bytesPerSec / 1_000_000_000.0)
+        }
+        if bytesPerSec >= 1_000_000 {
+            return String(format: "%.1f MB/s", locale: Locale.autoupdatingCurrent, bytesPerSec / 1_000_000.0)
+        }
+        if bytesPerSec >= 1_000 {
+            return String(format: "%.0f KB/s", locale: Locale.autoupdatingCurrent, bytesPerSec / 1_000.0)
+        }
+        return "\(Int(bytesPerSec.rounded())) B/s"
     }
 
     static func formatRemaining(_ minutes: Int?) -> String? {
@@ -1763,6 +2244,1008 @@ private struct QuickControlsWidgetView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 5. Memory & Swap Studio Widget
+
+struct VorssaintMemoryWidget: Widget {
+    let kind = VorssaintWidgetKind.memory
+
+    var body: some WidgetConfiguration {
+        let strings = WidgetStrings.systemDefault
+        return AppIntentConfiguration(kind: kind, intent: MemoryWidgetConfigIntent.self, provider: MemoryTimelineProvider()) { entry in
+            MemoryWidgetView(entry: entry)
+                .widgetURL(WidgetSnapshotExchange.settingsURL)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName(strings.memoryTitle)
+        .description(strings.memoryDescription)
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+private struct MemoryWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: MemoryWidgetEntry
+
+    var body: some View {
+        guard let mem = entry.freshMemory else {
+            return AnyView(EmptyWidgetPlaceholder(
+                symbol: "memorychip",
+                title: entry.strings.memoryTitle,
+                subtitle: entry.strings.openAppHint
+            ))
+        }
+        let pressureTint = WidgetStyle.pressureColor(mem.pressureLevel, theme: entry.resolvedTheme, renderingMode: renderingMode)
+        let pressureText: String = {
+            switch mem.pressureLevel.lowercased() {
+            case "critical": return entry.strings.pressureCritical
+            case "warning": return entry.strings.pressureWarning
+            default: return entry.strings.pressureNormal
+            }
+        }()
+        let total = max(0.1, mem.totalGB)
+        let segments: [(Double, Color)] = [
+            (mem.appGB / total, WidgetStyle.themedColor(.blue, theme: entry.resolvedTheme, renderingMode: renderingMode)),
+            (mem.wiredGB / total, WidgetStyle.themedColor(.orange, theme: entry.resolvedTheme, renderingMode: renderingMode)),
+            (mem.compressedGB / total, WidgetStyle.themedColor(.purple, theme: entry.resolvedTheme, renderingMode: renderingMode)),
+            (mem.cachedGB / total, WidgetStyle.themedColor(.teal, theme: entry.resolvedTheme, renderingMode: renderingMode).opacity(0.65)),
+        ]
+
+        return AnyView(VStack(alignment: .leading, spacing: family == .systemSmall ? 7 : 8) {
+            NativeWidgetHeader(
+                symbol: "memorychip",
+                title: entry.strings.memoryTitle,
+                tint: WidgetStyle.themedColor(.indigo, theme: entry.resolvedTheme, renderingMode: renderingMode)
+            ) {
+                HStack(spacing: 5) {
+                    Text(pressureText)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(pressureTint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
+                        .foregroundStyle(pressureTint)
+                        .widgetAccentable()
+                    if family != .systemSmall {
+                        Button(intent: WidgetRefreshAllIntent()) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text("\(mem.usedPercent)%")
+                    .font(.system(size: family == .systemSmall ? 24 : 22, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                Text("\(WidgetStyle.formatGB(mem.usedGB)) / \(WidgetStyle.formatGB(mem.totalGB, decimals: 0))")
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                if family != .systemSmall, entry.configuration.showSwap, let swap = mem.swapUsedGB {
+                    Text("\(entry.strings.swapLabel) \(WidgetStyle.formatGB(swap))")
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(swap > 1.0 && renderingMode == .fullColor ? .orange : .secondary)
+                }
+            }
+
+            NativeSegmentedBar(segments: segments, height: family == .systemSmall ? 7 : 8)
+
+            if family == .systemSmall {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 5) {
+                    legendChip(label: entry.strings.appMemoryLabel, value: WidgetStyle.formatGB(mem.appGB),
+                               dot: WidgetStyle.themedColor(.blue, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    legendChip(label: entry.strings.wiredLabel, value: WidgetStyle.formatGB(mem.wiredGB),
+                               dot: WidgetStyle.themedColor(.orange, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    legendChip(label: entry.strings.compressedLabel, value: WidgetStyle.formatGB(mem.compressedGB),
+                               dot: WidgetStyle.themedColor(.purple, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    if entry.configuration.showSwap, let swap = mem.swapUsedGB {
+                        legendChip(label: entry.strings.swapLabel, value: WidgetStyle.formatGB(swap),
+                                   dot: WidgetStyle.themedColor(.red, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    } else {
+                        legendChip(label: entry.strings.cachedLabel, value: WidgetStyle.formatGB(mem.cachedGB),
+                                   dot: WidgetStyle.themedColor(.teal, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    legendChip(label: entry.strings.appMemoryLabel, value: WidgetStyle.formatGB(mem.appGB),
+                               dot: WidgetStyle.themedColor(.blue, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    legendChip(label: entry.strings.wiredLabel, value: WidgetStyle.formatGB(mem.wiredGB),
+                               dot: WidgetStyle.themedColor(.orange, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    legendChip(label: entry.strings.compressedLabel, value: WidgetStyle.formatGB(mem.compressedGB),
+                               dot: WidgetStyle.themedColor(.purple, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    legendChip(label: entry.strings.cachedLabel, value: WidgetStyle.formatGB(mem.cachedGB),
+                               dot: WidgetStyle.themedColor(.teal, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                }
+                if entry.configuration.showTopProcesses && !mem.topProcesses.isEmpty {
+                    Divider()
+                    let maxCount = family == .systemLarge ? 5 : 3
+                    VStack(spacing: family == .systemLarge ? 6 : 4) {
+                        ForEach(Array(mem.topProcesses.prefix(maxCount))) { proc in
+                            HStack(spacing: 6) {
+                                Text(proc.name)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Spacer(minLength: 4)
+                                Text(WidgetStyle.formatMegabytes(proc.megabytes))
+                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+    }
+
+    private func legendChip(label: String, value: String, dot: Color) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(dot)
+                .widgetAccentable()
+                .frame(width: 5.5, height: 5.5)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(label)
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text(value)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+// MARK: - 6. Wi-Fi & Network Live Widget
+
+struct VorssaintNetworkWidget: Widget {
+    let kind = VorssaintWidgetKind.network
+
+    var body: some WidgetConfiguration {
+        let strings = WidgetStrings.systemDefault
+        return AppIntentConfiguration(kind: kind, intent: NetworkWidgetConfigIntent.self, provider: NetworkTimelineProvider()) { entry in
+            NetworkWidgetView(entry: entry)
+                .widgetURL(WidgetSnapshotExchange.settingsURL)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName(strings.networkTitle)
+        .description(strings.networkDescription)
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct NetworkWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: NetworkWidgetEntry
+
+    var body: some View {
+        guard let net = entry.freshNetwork else {
+            return AnyView(EmptyWidgetPlaceholder(
+                symbol: "wifi",
+                title: entry.strings.networkTitle,
+                subtitle: entry.strings.openAppHint
+            ))
+        }
+        let headerSymbol = !net.isConnected ? "wifi.slash" : (net.isWiFi ? "wifi" : "cable.connector")
+        let tint = WidgetStyle.themedColor(net.isConnected ? .cyan : .secondary, theme: entry.resolvedTheme, renderingMode: renderingMode)
+        let titleText: String = {
+            if !net.isConnected { return entry.strings.disconnectedLabel }
+            if net.isWiFi { return net.ssid ?? entry.strings.wifiLabel }
+            return entry.strings.ethernetLabel
+        }()
+        let downTint = WidgetStyle.themedColor(.cyan, theme: entry.resolvedTheme, renderingMode: renderingMode)
+        let upTint = WidgetStyle.themedColor(.green, theme: entry.resolvedTheme, renderingMode: renderingMode)
+
+        return AnyView(VStack(alignment: .leading, spacing: 7) {
+            NativeWidgetHeader(symbol: headerSymbol, title: entry.strings.networkTitle, tint: tint) {
+                if let band = net.band, net.isConnected {
+                    Text(band)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
+                        .foregroundStyle(tint)
+                        .widgetAccentable()
+                }
+            }
+
+            HStack(spacing: 6) {
+                Text(titleText)
+                    .font(.system(size: family == .systemSmall ? 14 : 15, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                if family != .systemSmall, let tx = net.txRateMbps, tx > 0 {
+                    Text("\(Int(tx.rounded())) Mbps")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if family == .systemSmall {
+                VStack(spacing: 5) {
+                    speedPill(symbol: "arrow.down", label: entry.strings.downloadLabel,
+                              value: WidgetStyle.formatSpeed(net.downBytesPerSec), color: downTint)
+                    speedPill(symbol: "arrow.up", label: entry.strings.uploadLabel,
+                              value: WidgetStyle.formatSpeed(net.upBytesPerSec), color: upTint)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    if let rssi = net.rssi {
+                        Text("\(rssi) dBm")
+                            .font(.system(size: 9, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 2)
+                    if entry.configuration.showLocalIP, let ip = net.localIP {
+                        Text(ip)
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    speedCard(symbol: "arrow.down.circle.fill", label: entry.strings.downloadLabel,
+                              value: WidgetStyle.formatSpeed(net.downBytesPerSec), color: downTint)
+                    speedCard(symbol: "arrow.up.circle.fill", label: entry.strings.uploadLabel,
+                              value: WidgetStyle.formatSpeed(net.upBytesPerSec), color: upTint)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 10) {
+                    if let rssi = net.rssi {
+                        let snrText = net.noise.map { " · SNR \(rssi - $0) dB" } ?? ""
+                        Label("\(rssi) dBm\(snrText)", systemImage: "wave.3.right")
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if entry.configuration.showLocalIP, let ip = net.localIP {
+                        Text(ip)
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+    }
+
+    private func speedPill(symbol: String, label: String, value: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundStyle(color)
+                .widgetAccentable()
+            Text(label)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 2)
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.06)))
+    }
+
+    private func speedCard(symbol: String, label: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(color)
+                    .widgetAccentable()
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Text(value)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.06)))
+    }
+}
+
+// MARK: - 7. Storage & SSD Health Widget
+
+struct VorssaintStorageWidget: Widget {
+    let kind = VorssaintWidgetKind.storage
+
+    var body: some WidgetConfiguration {
+        let strings = WidgetStrings.systemDefault
+        return AppIntentConfiguration(kind: kind, intent: StorageWidgetConfigIntent.self, provider: StorageTimelineProvider()) { entry in
+            StorageWidgetView(entry: entry)
+                .widgetURL(WidgetSnapshotExchange.settingsURL)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName(strings.storageTitle)
+        .description(strings.storageDescription)
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+private struct StorageWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: StorageWidgetEntry
+
+    var body: some View {
+        guard let storage = entry.freshStorage, let root = storage.volumes.first else {
+            return AnyView(EmptyWidgetPlaceholder(
+                symbol: "internaldrive",
+                title: entry.strings.storageTitle,
+                subtitle: entry.strings.openAppHint
+            ))
+        }
+        let accent = WidgetStyle.themedColor(.orange, theme: entry.resolvedTheme, renderingMode: renderingMode)
+        let purgeColor = WidgetStyle.themedColor(.cyan, theme: entry.resolvedTheme, renderingMode: renderingMode).opacity(0.75)
+        let tempUnit = entry.snapshot?.system?.temperatureUnit ?? entry.snapshot?.thermals?.temperatureUnit ?? "C"
+
+        return AnyView(VStack(alignment: .leading, spacing: 7) {
+            NativeWidgetHeader(symbol: "internaldrive", title: entry.strings.storageTitle, tint: accent) {
+                if let health = storage.ssdHealthPercent {
+                    HStack(spacing: 3) {
+                        if storage.ssdCriticalWarning {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(renderingMode == .fullColor ? .red : .primary)
+                        }
+                        Text("\(entry.strings.ssdHealthLabel) \(health)%")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(storage.ssdCriticalWarning && renderingMode == .fullColor ? .red : .secondary)
+                    }
+                }
+            }
+
+            if family == .systemSmall {
+                Text(WidgetStyle.formatGB(root.freeGB, decimals: 0))
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text("\(entry.strings.diskFree) · \(root.name)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                let total = max(1, root.totalGB)
+                let purgeFrac = entry.configuration.showPurgeable ? min((storage.purgeableGB ?? 0) / total, 0.4) : 0
+                let usedFrac = max(0, (root.usedGB / total) - purgeFrac)
+                NativeSegmentedBar(segments: [(usedFrac, accent), (purgeFrac, purgeColor)], height: 7)
+                Spacer(minLength: 0)
+                HStack(spacing: 6) {
+                    if let temp = storage.ssdTempC {
+                        Text(WidgetStyle.formatTemp(temp, unit: tempUnit))
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 2)
+                    if let snaps = storage.localSnapshotsCount, snaps > 0 {
+                        Text("\(snaps) \(entry.strings.snapshotsLabel)")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+            } else {
+                let maxVolumes = family == .systemLarge ? 4 : 2
+                VStack(spacing: family == .systemLarge ? 10 : 7) {
+                    ForEach(Array(storage.volumes.prefix(maxVolumes))) { vol in
+                        let total = max(1, vol.totalGB)
+                        let purgeFrac = (vol.id == root.id && entry.configuration.showPurgeable)
+                            ? min((storage.purgeableGB ?? 0) / total, 0.4) : 0
+                        let usedFrac = max(0, (vol.usedGB / total) - purgeFrac)
+                        let barColor = WidgetStyle.usageColor(percent: vol.usedPercent, theme: entry.resolvedTheme, renderingMode: renderingMode)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 5) {
+                                Image(systemName: vol.isInternal ? "internaldrive.fill" : "externaldrive.fill")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                Text(vol.name)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text("\(WidgetStyle.formatGB(vol.freeGB, decimals: 0)) \(entry.strings.diskFree)")
+                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            NativeSegmentedBar(segments: [(usedFrac, barColor), (purgeFrac, purgeColor)], height: 6)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 10) {
+                    if entry.configuration.showPurgeable, let purge = storage.purgeableGB, purge > 0.1 {
+                        Text("\(entry.strings.purgeableLabel) \(WidgetStyle.formatGB(purge))")
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    if let snaps = storage.localSnapshotsCount, snaps > 0 {
+                        Text("\(snaps) \(entry.strings.snapshotsLabel)")
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 2)
+                    if let temp = storage.ssdTempC {
+                        Text("SSD \(WidgetStyle.formatTemp(temp, unit: tempUnit))")
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+    }
+}
+
+// MARK: - 8. Thermals & Fans Widget
+
+struct VorssaintThermalsWidget: Widget {
+    let kind = VorssaintWidgetKind.thermals
+
+    var body: some WidgetConfiguration {
+        let strings = WidgetStrings.systemDefault
+        return AppIntentConfiguration(kind: kind, intent: ThermalsWidgetConfigIntent.self, provider: ThermalsTimelineProvider()) { entry in
+            ThermalsWidgetView(entry: entry)
+                .widgetURL(WidgetSnapshotExchange.settingsURL)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName(strings.thermalsTitle)
+        .description(strings.thermalsDescription)
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct ThermalsWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: ThermalsWidgetEntry
+
+    var body: some View {
+        guard let therm = entry.freshThermals else {
+            return AnyView(EmptyWidgetPlaceholder(
+                symbol: "thermometer.medium",
+                title: entry.strings.thermalsTitle,
+                subtitle: entry.strings.openAppHint
+            ))
+        }
+        let isThrottling = (therm.cpuSpeedLimitPercent ?? 100) < 100
+        let statusTint = WidgetStyle.themedColor(isThrottling ? .orange : .green, theme: entry.resolvedTheme, renderingMode: renderingMode)
+        let fanText: String = {
+            guard !therm.fanRPMs.isEmpty else { return "--" }
+            if let maxRPM = therm.fanRPMs.max() {
+                return "\(maxRPM) RPM"
+            }
+            return "--"
+        }()
+
+        return AnyView(VStack(alignment: .leading, spacing: 7) {
+            NativeWidgetHeader(
+                symbol: "thermometer.medium",
+                title: entry.strings.thermalsTitle,
+                tint: WidgetStyle.thermalColor(celsius: therm.cpuTempC, theme: entry.resolvedTheme, renderingMode: renderingMode)
+            ) {
+                Text(isThrottling ? "\(entry.strings.throttlingLabel) \(therm.cpuSpeedLimitPercent ?? 100)%" : entry.strings.nominalLabel)
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .padding(.horizontal, 5.5)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(statusTint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
+                    .foregroundStyle(statusTint)
+                    .widgetAccentable()
+            }
+
+            if family == .systemSmall {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    sensorBox(label: entry.strings.cpu,
+                              value: WidgetStyle.formatTemp(therm.cpuTempC, unit: therm.temperatureUnit),
+                              color: WidgetStyle.thermalColor(celsius: therm.cpuTempC, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    sensorBox(label: "GPU",
+                              value: WidgetStyle.formatTemp(therm.gpuTempC, unit: therm.temperatureUnit),
+                              color: WidgetStyle.thermalColor(celsius: therm.gpuTempC, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    sensorBox(label: entry.strings.ssdHealthLabel,
+                              value: WidgetStyle.formatTemp(therm.ssdTempC, unit: therm.temperatureUnit),
+                              color: WidgetStyle.thermalColor(celsius: therm.ssdTempC, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    sensorBox(label: entry.strings.fansLabel,
+                              value: therm.fanRPMs.max().map { "\($0)" } ?? "--",
+                              color: .primary)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    sensorBox(label: entry.strings.cpu,
+                              value: WidgetStyle.formatTemp(therm.cpuTempC, unit: therm.temperatureUnit),
+                              color: WidgetStyle.thermalColor(celsius: therm.cpuTempC, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    sensorBox(label: "GPU",
+                              value: WidgetStyle.formatTemp(therm.gpuTempC, unit: therm.temperatureUnit),
+                              color: WidgetStyle.thermalColor(celsius: therm.gpuTempC, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    sensorBox(label: entry.strings.ssdHealthLabel,
+                              value: WidgetStyle.formatTemp(therm.ssdTempC, unit: therm.temperatureUnit),
+                              color: WidgetStyle.thermalColor(celsius: therm.ssdTempC, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    sensorBox(label: entry.strings.batteriesTitle,
+                              value: WidgetStyle.formatTemp(therm.batteryTempC, unit: therm.temperatureUnit),
+                              color: WidgetStyle.thermalColor(celsius: therm.batteryTempC, theme: entry.resolvedTheme, renderingMode: renderingMode))
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 12) {
+                    Label(fanText, systemImage: "fan.fill")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                    if let pct = therm.fanMaxPercent {
+                        Text("\(pct)%")
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    if let watts = therm.systemWatts {
+                        Label(String(format: "%.1f W", locale: Locale.autoupdatingCurrent, watts), systemImage: "bolt.fill")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+    }
+
+    private func sensorBox(label: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Text(value)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(7)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+    }
+}
+
+// MARK: - 9. Display & Workspaces Widget
+
+struct VorssaintDisplayWidget: Widget {
+    let kind = VorssaintWidgetKind.display
+
+    var body: some WidgetConfiguration {
+        let strings = WidgetStrings.systemDefault
+        return AppIntentConfiguration(kind: kind, intent: DisplayWidgetConfigIntent.self, provider: DisplayTimelineProvider()) { entry in
+            DisplayWidgetView(entry: entry)
+                .widgetURL(WidgetSnapshotExchange.settingsURL)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName(strings.displayTitle)
+        .description(strings.displayDescription)
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct DisplayWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: DisplayWidgetEntry
+
+    var body: some View {
+        guard let display = entry.freshDisplay else {
+            return AnyView(EmptyWidgetPlaceholder(
+                symbol: "display.2",
+                title: entry.strings.displayTitle,
+                subtitle: entry.strings.openAppHint
+            ))
+        }
+        let cyan = WidgetStyle.themedColor(.cyan, theme: entry.resolvedTheme, renderingMode: renderingMode)
+        let indigo = WidgetStyle.themedColor(.indigo, theme: entry.resolvedTheme, renderingMode: renderingMode)
+        let resText = "\(display.logicalWidth) × \(display.logicalHeight)"
+
+        return AnyView(VStack(alignment: .leading, spacing: 7) {
+            NativeWidgetHeader(symbol: "display.2", title: display.primaryDisplayName, tint: cyan) {
+                HStack(spacing: 4) {
+                    if display.isHiDPI {
+                        Text(entry.strings.hidpiBadge)
+                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(cyan.opacity(renderingMode == .fullColor ? 0.18 : 0.1)))
+                            .foregroundStyle(cyan)
+                            .widgetAccentable()
+                    }
+                    if let hz = display.refreshHz, hz > 0 {
+                        Text("\(hz)Hz")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(resText)
+                    .font(.system(size: family == .systemSmall ? 16 : 18, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 2)
+                if let brightness = display.brightnessPercent {
+                    Label("\(brightness)%", systemImage: "sun.max.fill")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            if family == .systemSmall {
+                HStack(spacing: 6) {
+                    compactActionButton(
+                        intent: WidgetCycleDisplayProfileIntent(),
+                        symbol: "display",
+                        title: display.activeDisplayProfileName ?? entry.strings.displayProfileLabel,
+                        active: display.activeDisplayProfileName != nil,
+                        accent: cyan
+                    )
+                    compactActionButton(
+                        intent: WidgetToggleDisplayBlackoutIntent(),
+                        symbol: display.blackoutActive ? "sun.max.fill" : "moon.fill",
+                        title: entry.strings.blackoutLabel,
+                        active: display.blackoutActive,
+                        accent: indigo
+                    )
+                }
+            } else {
+                HStack(spacing: 8) {
+                    compactActionButton(
+                        intent: WidgetCycleDisplayProfileIntent(),
+                        symbol: "display.2",
+                        title: display.activeDisplayProfileName ?? entry.strings.displayProfileLabel,
+                        active: display.activeDisplayProfileName != nil,
+                        accent: cyan
+                    )
+                    compactActionButton(
+                        intent: WidgetCycleWorkspaceProfileIntent(),
+                        symbol: "square.stack.3d.up.fill",
+                        title: display.activeWorkspaceProfileName ?? entry.strings.workspaceLabel,
+                        active: display.activeWorkspaceProfileName != nil,
+                        accent: indigo
+                    )
+                    compactActionButton(
+                        intent: WidgetToggleDisplayBlackoutIntent(),
+                        symbol: display.blackoutActive ? "sun.max.fill" : "moon.fill",
+                        title: entry.strings.blackoutLabel,
+                        active: display.blackoutActive,
+                        accent: indigo
+                    )
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+    }
+
+    private func compactActionButton<I: AppIntent>(intent: I,
+                                                   symbol: String,
+                                                   title: String,
+                                                   active: Bool,
+                                                   accent: Color) -> some View {
+        Button(intent: intent) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(active ? accent : .secondary)
+                    .widgetAccentable(active)
+                Text(title)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .padding(.horizontal, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(active ? accent.opacity(renderingMode == .fullColor ? 0.14 : 0.08) : Color.primary.opacity(0.06))
+                    .widgetAccentable(active)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 10. Power & Charger Widget
+
+struct VorssaintPowerWidget: Widget {
+    let kind = VorssaintWidgetKind.power
+
+    var body: some WidgetConfiguration {
+        let strings = WidgetStrings.systemDefault
+        return AppIntentConfiguration(kind: kind, intent: PowerWidgetConfigIntent.self, provider: PowerTimelineProvider()) { entry in
+            PowerWidgetView(entry: entry)
+                .widgetURL(WidgetSnapshotExchange.settingsURL)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName(strings.powerTitle)
+        .description(strings.powerDescription)
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct PowerWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: PowerWidgetEntry
+
+    var body: some View {
+        guard let power = entry.freshPower else {
+            return AnyView(EmptyWidgetPlaceholder(
+                symbol: "bolt.batteryblock.fill",
+                title: entry.strings.powerTitle,
+                subtitle: entry.strings.openAppHint
+            ))
+        }
+        let pct = power.percent ?? 100
+        let tint = WidgetStyle.batteryColor(
+            percent: pct,
+            hasKnownPercent: power.percent != nil,
+            isCharging: power.isCharging,
+            isConnected: true,
+            theme: entry.resolvedTheme,
+            renderingMode: renderingMode
+        )
+
+        return AnyView(VStack(alignment: .leading, spacing: 7) {
+            NativeWidgetHeader(symbol: "bolt.batteryblock.fill", title: entry.strings.powerTitle, tint: tint) {
+                if power.chargeLimitEnabled, let limit = power.chargeLimitPercent {
+                    Text(power.topUpActive ? "100%" : "\(limit)%")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
+                        .foregroundStyle(tint)
+                        .widgetAccentable()
+                }
+            }
+
+            if family == .systemSmall {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.primary.opacity(0.14), lineWidth: 5.5)
+                        Circle()
+                            .trim(from: 0, to: min(1.0, max(0.0, Double(pct) / 100.0)))
+                            .stroke(tint, style: StrokeStyle(lineWidth: 5.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .widgetAccentable()
+                        Image(systemName: power.isCharging ? "bolt.fill" : (power.externalPower ? "powerplug.fill" : "battery.100"))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(tint)
+                            .widgetAccentable()
+                    }
+                    .frame(width: 48, height: 48)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(power.percent.map { "\($0)%" } ?? "--")
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                        if let adapter = power.adapterWatts {
+                            Text("\(adapter) W")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        } else if let watts = power.batteryWatts {
+                            Text(String(format: "%.1f W", locale: Locale.autoupdatingCurrent, abs(watts)))
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 6) {
+                    if let health = power.healthPercent {
+                        Text("\(entry.strings.healthLabel) \(health)%")
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 2)
+                    if let cycles = power.cycleCount {
+                        Text("\(cycles) \(entry.strings.cyclesLabel)")
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            } else {
+                HStack(spacing: 12) {
+                    VStack(spacing: 4) {
+                        ZStack {
+                            Circle()
+                                .stroke(Color.primary.opacity(0.14), lineWidth: 6)
+                            Circle()
+                                .trim(from: 0, to: min(1.0, max(0.0, Double(pct) / 100.0)))
+                                .stroke(tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                                .widgetAccentable()
+                            VStack(spacing: 0) {
+                                Text(power.percent.map { "\($0)%" } ?? "--")
+                                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                if power.isCharging || power.externalPower {
+                                    Image(systemName: power.isCharging ? "bolt.fill" : "powerplug.fill")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(tint)
+                                        .widgetAccentable()
+                                }
+                            }
+                        }
+                        .frame(width: 62, height: 62)
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        powerStatRow(label: entry.strings.healthLabel,
+                                     value: power.healthPercent.map { "\($0)%" } ?? "--")
+                        powerStatRow(label: entry.strings.cyclesLabel,
+                                     value: power.cycleCount.map { "\($0)" } ?? "--")
+                        if let adapter = power.adapterWatts {
+                            powerStatRow(label: entry.strings.adapterLabel, value: "\(adapter) W")
+                        } else if let watts = power.batteryWatts {
+                            powerStatRow(label: entry.strings.powerDrawLabel,
+                                         value: String(format: "%.1f W", locale: Locale.autoupdatingCurrent, abs(watts)))
+                        }
+                        if power.chargeLimitEnabled {
+                            Button(intent: WidgetToggleBatteryTopUpIntent()) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: power.topUpActive ? "checkmark.circle.fill" : "bolt.circle.fill")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                    Text(entry.strings.topUpLabel)
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                }
+                                .foregroundStyle(power.topUpActive ? tint : .primary)
+                                .widgetAccentable(power.topUpActive)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(
+                                    Capsule()
+                                        .fill(power.topUpActive ? tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1) : Color.primary.opacity(0.08))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+    }
+
+    private func powerStatRow(label: String, value: String) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text(value)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
+}
+
+// MARK: - Shared Native macOS Widget Primitives
+
+private struct NativeWidgetHeader<Trailing: View>: View {
+    let symbol: String
+    let title: String
+    let tint: Color
+    let trailing: Trailing
+
+    init(symbol: String, title: String, tint: Color, @ViewBuilder trailing: () -> Trailing) {
+        self.symbol = symbol
+        self.title = title
+        self.tint = tint
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(tint)
+                .symbolRenderingMode(.hierarchical)
+                .widgetAccentable()
+            Text(title)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 2)
+            trailing
+        }
+    }
+}
+
+private struct NativeSegmentedBar: View {
+    let segments: [(Double, Color)]
+    var height: CGFloat = 7
+
+    var body: some View {
+        GeometryReader { geo in
+            let clamped = segments.map { (min(1.0, max(0.0, $0.0)), $0.1) }
+            let sum = clamped.reduce(0.0) { $0 + $1.0 }
+            let scale = sum > 1.0 ? (1.0 / sum) : 1.0
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.11))
+                HStack(spacing: 1.5) {
+                    ForEach(Array(clamped.enumerated()), id: \.offset) { _, segment in
+                        let width = geo.size.width * CGFloat(segment.0 * scale)
+                        if width > 0.5 {
+                            Rectangle()
+                                .fill(segment.1)
+                                .widgetAccentable()
+                                .frame(width: width)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .clipShape(Capsule())
+            }
+        }
+        .frame(height: height)
     }
 }
 

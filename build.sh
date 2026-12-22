@@ -1034,6 +1034,9 @@ cp Resources/WidgetsExtension/Info.plist "$WIDGETS_EXTENSION/Contents/Info.plist
 /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $APP_NAME Widgets" "$WIDGETS_EXTENSION/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_SHORT_VERSION" "$WIDGETS_EXTENSION/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_BUNDLE_VERSION" "$WIDGETS_EXTENSION/Contents/Info.plist"
+for lproj in Resources/WidgetsExtension/*.lproj(N); do
+    cp -R "$lproj" "$WIDGETS_EXTENSION/Contents/Resources/"
+done
 if [[ -d build/Metadata.appintents ]]; then
     cp -R build/Metadata.appintents "$WIDGETS_EXTENSION/Contents/Resources/Metadata.appintents"
 fi

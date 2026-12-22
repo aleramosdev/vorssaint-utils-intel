@@ -40,6 +40,7 @@ struct WidgetSettingsStrings {
     let showOfflineRecentRow: String
     let showGPUTempRow: String
     let showDiskFreeRow: String
+    let showSSDHealthRow: String
     let aiPeriodRow: String
     let periodToday: String
     let periodWeek: String
@@ -48,6 +49,9 @@ struct WidgetSettingsStrings {
     let rightClickTip: String
     let connectedBadge: String
     let lastSeenBadge: String
+    let galleryCardTitle: String
+    let galleryCardCaption: String
+    let galleryActiveBadge: String
 }
 
 extension FeatureStrings {
@@ -108,6 +112,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Keep sleeping Bluetooth & iPhone devices",
         showGPUTempRow: "Show GPU temperature",
         showDiskFreeRow: "Show free disk space",
+        showSSDHealthRow: "Show SSD health & temperature",
         aiPeriodRow: "AI usage period",
         periodToday: "Today",
         periodWeek: "7 days",
@@ -115,7 +120,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Show estimated USD cost",
         rightClickTip: "Tip: you can also right-click any Vorssaint Utils Intel widget on the Desktop and choose Edit Widget to customize it individually.",
         connectedBadge: "Connected",
-        lastSeenBadge: "Last seen"
+        lastSeenBadge: "Last seen",
+        galleryCardTitle: "Available Desktop Widgets",
+        galleryCardCaption: "Add any of these 10 native widgets from macOS Notification Center or by right-clicking the Desktop.",
+        galleryActiveBadge: "Active"
     )
 
     static let ptBR = WidgetSettingsStrings(
@@ -153,6 +161,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Manter dispositivos Bluetooth e iPhone em repouso",
         showGPUTempRow: "Mostrar temperatura da GPU",
         showDiskFreeRow: "Mostrar espaço livre em disco",
+        showSSDHealthRow: "Mostrar saúde e temperatura do SSD",
         aiPeriodRow: "Período de uso de IA",
         periodToday: "Hoje",
         periodWeek: "7 dias",
@@ -160,7 +169,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Mostrar custo estimado (USD)",
         rightClickTip: "Dica: você também pode clicar com o botão direito em qualquer widget do Vorssaint Utils Intel na Mesa e escolher Editar Widget para personalizar cada um individualmente.",
         connectedBadge: "Conectado",
-        lastSeenBadge: "Última leitura"
+        lastSeenBadge: "Última leitura",
+        galleryCardTitle: "Widgets da Mesa disponíveis",
+        galleryCardCaption: "Adicione qualquer um destes 10 widgets nativos pela Central de Notificações ou clicando com o botão direito na Mesa.",
+        galleryActiveBadge: "Ativo"
     )
 
     static let tr = WidgetSettingsStrings(
@@ -198,6 +210,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Uyuyan Bluetooth ve iPhone aygıtlarını koru",
         showGPUTempRow: "GPU sıcaklığını göster",
         showDiskFreeRow: "Boş disk alanını göster",
+        showSSDHealthRow: "SSD sağlığı ve sıcaklığını göster",
         aiPeriodRow: "Yapay zeka dönemi",
         periodToday: "Bugün",
         periodWeek: "7 gün",
@@ -205,7 +218,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Tahmini USD maliyetini göster",
         rightClickTip: "İpucu: Masaüstündeki herhangi bir Vorssaint Utils Intel widget’ına sağ tıklayıp Widget’ı Düzenle’yi de seçebilirsiniz.",
         connectedBadge: "Bağlı",
-        lastSeenBadge: "Son okuma"
+        lastSeenBadge: "Son okuma",
+        galleryCardTitle: "Kullanılabilir Masaüstü Widget’ları",
+        galleryCardCaption: "Bu 10 yerel widget’tan istediğinizi Bildirim Merkezi’nden veya masaüstüne sağ tıklayarak ekleyin.",
+        galleryActiveBadge: "Aktif"
     )
 
     static let ru = WidgetSettingsStrings(
@@ -243,6 +259,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Сохранять спящие Bluetooth и iPhone",
         showGPUTempRow: "Показывать температуру GPU",
         showDiskFreeRow: "Показывать свободное место",
+        showSSDHealthRow: "Показывать состояние и температуру SSD",
         aiPeriodRow: "Период статистики ИИ",
         periodToday: "Сегодня",
         periodWeek: "7 дней",
@@ -250,7 +267,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Показывать оценку стоимости (USD)",
         rightClickTip: "Совет: также можно нажать правой кнопкой на любой виджет Vorssaint Utils Intel и выбрать Изменить виджет.",
         connectedBadge: "Подключено",
-        lastSeenBadge: "Ранее"
+        lastSeenBadge: "Ранее",
+        galleryCardTitle: "Доступные виджеты рабочего стола",
+        galleryCardCaption: "Добавьте любой из этих 10 виджетов через Центр уведомлений macOS или контекстное меню рабочего стола.",
+        galleryActiveBadge: "Активен"
     )
 
     static let es = WidgetSettingsStrings(
@@ -288,6 +308,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Mantener dispositivos Bluetooth y iPhone en reposo",
         showGPUTempRow: "Mostrar temperatura de GPU",
         showDiskFreeRow: "Mostrar espacio libre en disco",
+        showSSDHealthRow: "Mostrar salud y temperatura del SSD",
         aiPeriodRow: "Periodo de uso de IA",
         periodToday: "Hoy",
         periodWeek: "7 días",
@@ -295,7 +316,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Mostrar coste estimado (USD)",
         rightClickTip: "Consejo: también puedes hacer clic derecho en cualquier widget de Vorssaint Utils Intel en el escritorio y elegir Editar widget.",
         connectedBadge: "Conectado",
-        lastSeenBadge: "Última lectura"
+        lastSeenBadge: "Última lectura",
+        galleryCardTitle: "Widgets de escritorio disponibles",
+        galleryCardCaption: "Añade cualquiera de estos 10 widgets nativos desde el Centro de notificaciones o haciendo clic derecho en el escritorio.",
+        galleryActiveBadge: "Activo"
     )
 
     static let sk = WidgetSettingsStrings(
@@ -333,6 +357,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Ponechať uspaté Bluetooth a iPhone zariadenia",
         showGPUTempRow: "Zobraziť teplotu GPU",
         showDiskFreeRow: "Zobraziť voľné miesto na disku",
+        showSSDHealthRow: "Zobraziť zdravie a teplotu SSD",
         aiPeriodRow: "Obdobie využitia AI",
         periodToday: "Dnes",
         periodWeek: "7 dní",
@@ -340,7 +365,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Zobraziť odhadované náklady (USD)",
         rightClickTip: "Tip: na ľubovoľný widget Vorssaint Utils Intel na ploche môžete kliknúť pravým tlačidlom a vybrať Upraviť widget.",
         connectedBadge: "Pripojené",
-        lastSeenBadge: "Naposledy"
+        lastSeenBadge: "Naposledy",
+        galleryCardTitle: "Dostupné widgety plochy",
+        galleryCardCaption: "Pridajte ľubovoľný z týchto 10 natívnych widgetov z Centra hlásení alebo kliknutím pravým tlačidlom na plochu.",
+        galleryActiveBadge: "Aktívny"
     )
 
     static let de = WidgetSettingsStrings(
@@ -378,6 +406,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Ruhende Bluetooth- & iPhone-Geräte behalten",
         showGPUTempRow: "GPU-Temperatur anzeigen",
         showDiskFreeRow: "Freien Speicher anzeigen",
+        showSSDHealthRow: "SSD-Zustand & Temperatur anzeigen",
         aiPeriodRow: "KI-Zeitraum",
         periodToday: "Heute",
         periodWeek: "7 Tage",
@@ -385,7 +414,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Geschätzte USD-Kosten anzeigen",
         rightClickTip: "Tipp: Klicke mit der rechten Maustaste auf ein Vorssaint Utils Intel-Widget auf dem Schreibtisch und wähle Widget bearbeiten.",
         connectedBadge: "Verbunden",
-        lastSeenBadge: "Zuletzt"
+        lastSeenBadge: "Zuletzt",
+        galleryCardTitle: "Verfügbare Schreibtisch-Widgets",
+        galleryCardCaption: "Füge beliebige dieser 10 nativen Widgets über die Mitteilungszentrale oder per Rechtsklick auf den Schreibtisch hinzu.",
+        galleryActiveBadge: "Aktiv"
     )
 
     static let fr = WidgetSettingsStrings(
@@ -423,6 +455,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Conserver les appareils Bluetooth et iPhone en veille",
         showGPUTempRow: "Afficher la température GPU",
         showDiskFreeRow: "Afficher l’espace disque libre",
+        showSSDHealthRow: "Afficher santé et température SSD",
         aiPeriodRow: "Période d’utilisation IA",
         periodToday: "Aujourd’hui",
         periodWeek: "7 jours",
@@ -430,7 +463,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Afficher le coût estimé (USD)",
         rightClickTip: "Astuce\u{00A0}: faites aussi un clic droit sur n’importe quel widget Vorssaint Utils Intel sur le bureau puis Modifier le widget.",
         connectedBadge: "Connecté",
-        lastSeenBadge: "Dernière lecture"
+        lastSeenBadge: "Dernière lecture",
+        galleryCardTitle: "Widgets de bureau disponibles",
+        galleryCardCaption: "Ajoutez l’un de ces 10 widgets natifs depuis le Centre de notifications ou par clic droit sur le bureau.",
+        galleryActiveBadge: "Actif"
     )
 
     static let it = WidgetSettingsStrings(
@@ -468,6 +504,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Mantieni dispositivi Bluetooth e iPhone in standby",
         showGPUTempRow: "Mostra temperatura GPU",
         showDiskFreeRow: "Mostra spazio libero su disco",
+        showSSDHealthRow: "Mostra salute e temperatura SSD",
         aiPeriodRow: "Periodo uso IA",
         periodToday: "Oggi",
         periodWeek: "7 giorni",
@@ -475,7 +512,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Mostra costo stimato (USD)",
         rightClickTip: "Suggerimento: puoi anche fare clic destro su qualsiasi widget Vorssaint Utils Intel sulla scrivania e scegliere Modifica widget.",
         connectedBadge: "Connesso",
-        lastSeenBadge: "Ultimo dato"
+        lastSeenBadge: "Ultimo dato",
+        galleryCardTitle: "Widget scrivania disponibili",
+        galleryCardCaption: "Aggiungi uno qualsiasi di questi 10 widget nativi dal Centro Notifiche o con clic destro sulla scrivania.",
+        galleryActiveBadge: "Attivo"
     )
 
     static let ja = WidgetSettingsStrings(
@@ -513,6 +553,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "スリープ中の Bluetooth・iPhone を保持",
         showGPUTempRow: "GPU 温度を表示",
         showDiskFreeRow: "ディスク空き容量を表示",
+        showSSDHealthRow: "SSD の状態と温度を表示",
         aiPeriodRow: "AI 使用期間",
         periodToday: "今日",
         periodWeek: "7日間",
@@ -520,7 +561,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "推定 USD コストを表示",
         rightClickTip: "ヒント: デスクトップ上の Vorssaint Utils Intel ウィジェットを右クリックして「ウィジェットを編集」から個別に設定することもできます。",
         connectedBadge: "接続済み",
-        lastSeenBadge: "前回"
+        lastSeenBadge: "前回",
+        galleryCardTitle: "利用可能なデスクトップウィジェット",
+        galleryCardCaption: "通知センターまたはデスクトップの右クリックメニューから、これら10種類のウィジェットを追加できます。",
+        galleryActiveBadge: "使用中"
     )
 
     static let ko = WidgetSettingsStrings(
@@ -558,6 +602,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "절전 상태 Bluetooth 및 iPhone 유지",
         showGPUTempRow: "GPU 온도 표시",
         showDiskFreeRow: "디스크 여유 공간 표시",
+        showSSDHealthRow: "SSD 상태 및 온도 표시",
         aiPeriodRow: "AI 사용 기간",
         periodToday: "오늘",
         periodWeek: "7일",
@@ -565,7 +610,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "예상 USD 비용 표시",
         rightClickTip: "팁: 데스크탑의 Vorssaint Utils Intel 위젯을 오른쪽 클릭하고 위젯 편집을 선택해 개별 설정할 수도 있습니다.",
         connectedBadge: "연결됨",
-        lastSeenBadge: "최근"
+        lastSeenBadge: "최근",
+        galleryCardTitle: "사용 가능한 데스크탑 위젯",
+        galleryCardCaption: "알림 센터 또는 데스크탑 오른쪽 클릭 메뉴에서 10개의 기본 위젯을 자유롭게 추가하세요.",
+        galleryActiveBadge: "활성"
     )
 
     static let uk = WidgetSettingsStrings(
@@ -603,6 +651,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "Зберігати сплячі Bluetooth та iPhone",
         showGPUTempRow: "Показувати температуру GPU",
         showDiskFreeRow: "Показувати вільне місце",
+        showSSDHealthRow: "Показувати стан і температуру SSD",
         aiPeriodRow: "Період статистики ШІ",
         periodToday: "Сьогодні",
         periodWeek: "7 днів",
@@ -610,7 +659,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "Показувати оцінку вартості (USD)",
         rightClickTip: "Порада: також можна клацнути правою кнопкою по будь-якому віджету Vorssaint Utils Intel і вибрати Редагувати віджет.",
         connectedBadge: "Підключено",
-        lastSeenBadge: "Раніше"
+        lastSeenBadge: "Раніше",
+        galleryCardTitle: "Доступні віджети робочого столу",
+        galleryCardCaption: "Додайте будь-який із цих 10 віджетів через Центр сповіщень macOS або контекстне меню робочого столу.",
+        galleryActiveBadge: "Активний"
     )
 
     static let zhHans = WidgetSettingsStrings(
@@ -648,6 +700,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "保留休眠的蓝牙与 iPhone 设备",
         showGPUTempRow: "显示 GPU 温度",
         showDiskFreeRow: "显示可用磁盘空间",
+        showSSDHealthRow: "显示 SSD 健康度与温度",
         aiPeriodRow: "AI 用量周期",
         periodToday: "今日",
         periodWeek: "7 天",
@@ -655,7 +708,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "显示预估 USD 费用",
         rightClickTip: "提示：也可以右键点击桌面上的任意 Vorssaint Utils Intel 小组件并选择编辑小组件进行单独定制。",
         connectedBadge: "已连接",
-        lastSeenBadge: "上次"
+        lastSeenBadge: "上次",
+        galleryCardTitle: "可用的桌面小组件",
+        galleryCardCaption: "通过 macOS 通知中心或右键点击桌面，添加以下 10 款原生小组件。",
+        galleryActiveBadge: "已添加"
     )
 
     static let zhTW = WidgetSettingsStrings(
@@ -693,6 +749,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "保留休眠的藍牙與 iPhone 裝置",
         showGPUTempRow: "顯示 GPU 溫度",
         showDiskFreeRow: "顯示可用磁碟空間",
+        showSSDHealthRow: "顯示 SSD 健康度與溫度",
         aiPeriodRow: "AI 用量區間",
         periodToday: "今日",
         periodWeek: "7 天",
@@ -700,7 +757,10 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "顯示預估 USD 費用",
         rightClickTip: "提示：也可以在桌面右鍵點擊任何 Vorssaint Utils Intel 小工具並選擇編輯小工具進行個別自訂。",
         connectedBadge: "已連線",
-        lastSeenBadge: "上次"
+        lastSeenBadge: "上次",
+        galleryCardTitle: "可用的桌面小工具",
+        galleryCardCaption: "透過 macOS 通知中心或在桌面按右鍵，加入以下 10 款原生小工具。",
+        galleryActiveBadge: "使用中"
     )
 
     static let zhHK = WidgetSettingsStrings(
@@ -738,6 +798,7 @@ private extension WidgetSettingsStrings {
         showOfflineRecentRow: "保留休眠嘅藍牙同 iPhone 裝置",
         showGPUTempRow: "顯示 GPU 溫度",
         showDiskFreeRow: "顯示可用磁碟空間",
+        showSSDHealthRow: "顯示 SSD 健康度同溫度",
         aiPeriodRow: "AI 用量時段",
         periodToday: "今日",
         periodWeek: "7 日",
@@ -745,6 +806,9 @@ private extension WidgetSettingsStrings {
         aiShowCostRow: "顯示預算 USD 費用",
         rightClickTip: "提示：亦可以喺桌面右鍵撳任何 Vorssaint Utils Intel 小工具並揀編輯小工具逐個自訂。",
         connectedBadge: "已連接",
-        lastSeenBadge: "上次"
+        lastSeenBadge: "上次",
+        galleryCardTitle: "可用嘅桌面小工具",
+        galleryCardCaption: "經 macOS 通知中心或者喺桌面撳右鍵，加入以下 10 款原生小工具。",
+        galleryActiveBadge: "使用中"
     )
 }

@@ -635,10 +635,12 @@ enum MetricsFeatureTests {
         let encodedSnap = try? WidgetSnapshotExchange.encodeBounded(snap1)
         suite.expect(encodedSnap != nil && (encodedSnap?.count ?? 0) <= WidgetSnapshotExchange.maximumPayloadBytes,
                "widget snapshot encodes compactly within CFPreferences payload budget")
+        suite.expect(VorssaintWidgetKind.all.count == 10,
+               "VorssaintWidgetKind.all lists all 10 native desktop widget kinds")
         var reloadPolicy = WidgetReloadPolicy()
         let firstReload = reloadPolicy.kindsToReload(for: snap1, now: baseDate)
-        suite.expect(firstReload.count == 4,
-               "widget reload policy reloads all four widget kinds on initial snapshot")
+        suite.expect(firstReload == Set(VorssaintWidgetKind.all),
+               "widget reload policy reloads all ten widget kinds on initial snapshot")
         let steadyReload = reloadPolicy.kindsToReload(for: snap1, now: baseDate.addingTimeInterval(10))
         suite.expect(steadyReload.isEmpty,
                "widget reload policy throttles identical snapshots inside cooldown")
@@ -665,8 +667,8 @@ enum MetricsFeatureTests {
         suite.expect(throttleReload == [VorssaintWidgetKind.system],
                "widget reload policy triggers immediate system reload when thermal throttling activates")
         let periodicReload = reloadPolicy.kindsToReload(for: throttleSnap, now: baseDate.addingTimeInterval(320))
-        suite.expect(periodicReload.count == 4,
-               "widget reload policy refreshes all four widgets once periodic interval elapses")
+        suite.expect(periodicReload == Set(VorssaintWidgetKind.all),
+               "widget reload policy refreshes all ten widgets once periodic interval elapses")
 
         // Cooldown retention: a battery drop inside cooldown must not overwrite the baseline,
         // so once cooldown passes the unchanged drop still triggers a reload.
@@ -743,14 +745,21 @@ enum MetricsFeatureTests {
                "recording a fast controls reload advances controls periodic cadence")
 
         // Oversized payload trimming in encodeBounded covers batteries, topProviders,
-        // weekTopProviders and monthTopProviders.
+        // weekTopProviders, monthTopProviders, memory.topProcesses and storage.volumes.
         let longName = String(repeating: "DeviceProviderName", count: 8)
-        let manyProviders = (0..<120).map { i in
+        let manyProviders = (0..<160).map { i in
             WidgetAIProviderEntry(id: "prov-\(i)", name: "\(longName)-\(i)", todayTokens: 10_000 - i, todayCostUSD: 1.25)
         }
         let manyBatteries = (0..<30).map { i in
             BatteryHubDevice(id: "bt-\(i)", name: "\(longName)-Bat-\(i)", category: .audio,
                              symbolName: "headphones", percent: 50, lastUpdated: baseDate)
+        }
+        let manyMemoryProcs = (0..<12).map { i in
+            WidgetProcessMemoryEntry(id: "proc-\(i)", name: "\(longName)-App-\(i)", megabytes: 1024 - i * 10)
+        }
+        let manyVolumes = (0..<10).map { i in
+            WidgetVolumeEntry(id: "/Volumes/Disk-\(i)", name: "\(longName)-Vol-\(i)",
+                              freeGB: 100, totalGB: 500, isInternal: i == 0)
         }
         let oversizedSnap = VorssaintWidgetSnapshot(
             generatedAt: baseDate,
@@ -770,23 +779,149 @@ enum MetricsFeatureTests {
                 monthCostUSD: 120.0,
                 monthRequests: 800,
                 monthTopProviders: manyProviders
+            ),
+            memory: WidgetMemoryMetrics(
+                usedPercent: 68, usedGB: 21.8, totalGB: 32.0,
+                appGB: 12.4, wiredGB: 4.1, compressedGB: 5.3, cachedGB: 6.2,
+                swapUsedGB: 1.2, pressureLevel: "warning",
+                topProcesses: manyMemoryProcs
+            ),
+            storage: WidgetStorageMetrics(
+                volumes: manyVolumes, purgeableGB: 18.5, localSnapshotsCount: 3,
+                ssdHealthPercent: 97, ssdTempC: 38.0, ssdCriticalWarning: false
             )
         )
         let boundedData = try? WidgetSnapshotExchange.encodeBounded(oversizedSnap)
         let boundedDecoded = boundedData.flatMap { try? JSONDecoder().decode(VorssaintWidgetSnapshot.self, from: $0) }
         suite.expect(boundedData != nil && (boundedData?.count ?? Int.max) <= WidgetSnapshotExchange.maximumPayloadBytes,
-               "encodeBounded shrinks oversized widget payloads below the 48 KB CFPreferences budget")
+               "encodeBounded shrinks oversized widget payloads below the 64 KB CFPreferences budget")
         suite.expect(boundedDecoded?.batteries.count == 12
                 && boundedDecoded?.ai?.topProviders.count == 4
                 && boundedDecoded?.ai?.weekTopProviders?.count == 4
-                && boundedDecoded?.ai?.monthTopProviders?.count == 4,
-               "encodeBounded trims batteries to 12 and today/week/month topProviders to 4")
+                && boundedDecoded?.ai?.monthTopProviders?.count == 4
+                && boundedDecoded?.memory?.topProcesses.count == 3
+                && boundedDecoded?.storage?.volumes.count == 4,
+               "encodeBounded trims batteries to 12, AI providers to 4, memory topProcesses to 3 and storage volumes to 4")
+
+        // Full Codable round-trips & resilient empty-JSON decoding for all 6 new telemetry models.
+        let fullMemory = WidgetMemoryMetrics(
+            usedPercent: 64, usedGB: 10.2, totalGB: 16.0,
+            appGB: 6.1, wiredGB: 2.3, compressedGB: 1.8, cachedGB: 3.4,
+            swapUsedGB: 0.75, pressureLevel: "normal",
+            topProcesses: [WidgetProcessMemoryEntry(id: "42:Xcode", name: "Xcode", megabytes: 3200)]
+        )
+        let fullNetwork = WidgetNetworkMetrics(
+            isConnected: true, isWiFi: true, interfaceName: "Wi-Fi",
+            ssid: "Studio5G", band: "5 GHz", rssi: -54, noise: -92,
+            txRateMbps: 866.0, downBytesPerSec: 12_500_000, upBytesPerSec: 2_400_000,
+            localIP: "192.168.1.42"
+        )
+        let sampleVolume = WidgetVolumeEntry(id: "/", name: "Macintosh HD", freeGB: 125.0, totalGB: 500.0, isInternal: true)
+        suite.expectClose(sampleVolume.usedGB, 375.0, "WidgetVolumeEntry computes usedGB from totalGB - freeGB")
+        suite.expect(sampleVolume.usedPercent == 75, "WidgetVolumeEntry computes usedPercent cleanly")
+        let fullStorage = WidgetStorageMetrics(
+            volumes: [sampleVolume], purgeableGB: 14.2, localSnapshotsCount: 2,
+            ssdHealthPercent: 98, ssdTempC: 36.5, ssdCriticalWarning: false
+        )
+        let fullThermals = WidgetThermalsMetrics(
+            macModel: "MacBookPro16,1", cpuTempC: 62.5, gpuTempC: 58.0, ssdTempC: 36.5,
+            batteryTempC: 31.2, fanRPMs: [2150, 2000], fanMaxPercent: 35,
+            systemWatts: 24.8, cpuSpeedLimitPercent: 100, temperatureUnit: "C"
+        )
+        let fullDisplay = WidgetDisplayMetrics(
+            primaryDisplayName: "Studio Display", logicalWidth: 2560, logicalHeight: 1440,
+            refreshHz: 60, isHiDPI: true, brightnessPercent: 72, displayCount: 2,
+            activeDisplayProfileName: "Work", displayProfilesCount: 3,
+            activeWorkspaceProfileName: "Code", workspaceProfilesCount: 2,
+            blackoutActive: false
+        )
+        let fullPower = WidgetPowerMetrics(
+            hasBattery: true, percent: 80, isCharging: false, externalPower: true,
+            timeRemainingMinutes: nil, healthPercent: 94, cycleCount: 142,
+            batteryWatts: 0.0, adapterWatts: 96, chargeLimitEnabled: true,
+            chargeLimitPercent: 80, topUpActive: false
+        )
+        let fullTelemetrySnap = VorssaintWidgetSnapshot(
+            generatedAt: baseDate,
+            language: "en-US",
+            batteries: snap1.batteries,
+            system: snap1.system,
+            ai: snap1.ai,
+            preferences: WidgetPreferencesSnapshot(showSystemSSDHealth: false),
+            memory: fullMemory,
+            network: fullNetwork,
+            storage: fullStorage,
+            thermals: fullThermals,
+            display: fullDisplay,
+            power: fullPower
+        )
+        let fullEncoded = try? JSONEncoder().encode(fullTelemetrySnap)
+        let fullDecoded = fullEncoded.flatMap { try? JSONDecoder().decode(VorssaintWidgetSnapshot.self, from: $0) }
+        suite.expect(fullDecoded == fullTelemetrySnap,
+               "VorssaintWidgetSnapshot round-trips all 6 expanded telemetry models and preferences losslessly")
 
         // Resilient backward-compatible Codable decoding for widget models.
         let emptyJSON = Data("{}".utf8)
         let decodedPrefs = try? JSONDecoder().decode(WidgetPreferencesSnapshot.self, from: emptyJSON)
-        suite.expect(decodedPrefs == WidgetPreferencesSnapshot(),
-               "WidgetPreferencesSnapshot decodes missing fields with safe defaults")
+        suite.expect(decodedPrefs == WidgetPreferencesSnapshot()
+                && decodedPrefs?.showSystemSSDHealth == true,
+               "WidgetPreferencesSnapshot decodes missing fields with safe defaults including showSystemSSDHealth")
+        suite.expect((try? JSONDecoder().decode(WidgetMemoryMetrics.self, from: emptyJSON)) == WidgetMemoryMetrics(),
+               "WidgetMemoryMetrics decodes empty JSON with safe defaults")
+        suite.expect((try? JSONDecoder().decode(WidgetNetworkMetrics.self, from: emptyJSON)) == WidgetNetworkMetrics(),
+               "WidgetNetworkMetrics decodes empty JSON with safe defaults")
+        suite.expect((try? JSONDecoder().decode(WidgetStorageMetrics.self, from: emptyJSON)) == WidgetStorageMetrics(),
+               "WidgetStorageMetrics decodes empty JSON with safe defaults")
+        suite.expect((try? JSONDecoder().decode(WidgetThermalsMetrics.self, from: emptyJSON)) == WidgetThermalsMetrics(),
+               "WidgetThermalsMetrics decodes empty JSON with safe defaults")
+        suite.expect((try? JSONDecoder().decode(WidgetDisplayMetrics.self, from: emptyJSON)) == WidgetDisplayMetrics(),
+               "WidgetDisplayMetrics decodes empty JSON with safe defaults")
+        suite.expect((try? JSONDecoder().decode(WidgetPowerMetrics.self, from: emptyJSON)) == WidgetPowerMetrics(),
+               "WidgetPowerMetrics decodes empty JSON with safe defaults")
+
+        // WidgetReloadPolicy for all 6 new kinds: immediate transitions, cooldown retention & drift.
+        var expandedPolicy = WidgetReloadPolicy()
+        _ = expandedPolicy.kindsToReload(for: fullTelemetrySnap, now: baseDate)
+        suite.expect(expandedPolicy.kindsToReload(for: fullTelemetrySnap, now: baseDate.addingTimeInterval(5)).isEmpty,
+               "expanded reload policy throttles identical telemetry inside cooldown")
+
+        var memPressureSnap = fullTelemetrySnap
+        memPressureSnap.memory?.pressureLevel = "critical"
+        suite.expect(expandedPolicy.kindsToReload(for: memPressureSnap, now: baseDate.addingTimeInterval(10)) == [VorssaintWidgetKind.memory],
+               "memory widget reloads immediately when pressure level changes")
+
+        var netSSIDSnap = memPressureSnap
+        netSSIDSnap.network?.ssid = "Office6G"
+        suite.expect(expandedPolicy.kindsToReload(for: netSSIDSnap, now: baseDate.addingTimeInterval(12)) == [VorssaintWidgetKind.network],
+               "network widget reloads immediately on SSID transition")
+
+        var storageWarnSnap = netSSIDSnap
+        storageWarnSnap.storage?.ssdCriticalWarning = true
+        suite.expect(expandedPolicy.kindsToReload(for: storageWarnSnap, now: baseDate.addingTimeInterval(14)) == [VorssaintWidgetKind.storage],
+               "storage widget reloads immediately on SSD critical warning")
+
+        var thermThrottleSnap = storageWarnSnap
+        thermThrottleSnap.thermals?.cpuSpeedLimitPercent = 75
+        suite.expect(expandedPolicy.kindsToReload(for: thermThrottleSnap, now: baseDate.addingTimeInterval(16)) == [VorssaintWidgetKind.thermals],
+               "thermals widget reloads immediately when thermal throttling engages")
+
+        var displayBlackoutSnap = thermThrottleSnap
+        displayBlackoutSnap.display?.blackoutActive = true
+        suite.expect(expandedPolicy.kindsToReload(for: displayBlackoutSnap, now: baseDate.addingTimeInterval(18)) == [VorssaintWidgetKind.display],
+               "display widget reloads immediately when blackout toggles")
+
+        var powerTopUpSnap = displayBlackoutSnap
+        powerTopUpSnap.power?.topUpActive = true
+        suite.expect(expandedPolicy.kindsToReload(for: powerTopUpSnap, now: baseDate.addingTimeInterval(20)) == [VorssaintWidgetKind.power],
+               "power widget reloads immediately when battery top-up toggles")
+
+        // Cooldown suppression & baseline retention on new kinds (e.g. memory % drift).
+        var memDriftSnap = powerTopUpSnap
+        memDriftSnap.memory?.usedPercent = 74
+        suite.expect(expandedPolicy.kindsToReload(for: memDriftSnap, now: baseDate.addingTimeInterval(25)).isEmpty,
+               "memory percentage jump is suppressed inside cooldown without overwriting baseline")
+        suite.expect(expandedPolicy.kindsToReload(for: memDriftSnap, now: baseDate.addingTimeInterval(75)) == [VorssaintWidgetKind.memory],
+               "memory percentage jump triggers once memoryMinCooldown elapses")
         let decodedConfig = try? JSONDecoder().decode(WidgetDeviceConfig.self, from: emptyJSON)
         suite.expect(decodedConfig == WidgetDeviceConfig(),
                "WidgetDeviceConfig decodes missing fields with safe defaults")
@@ -815,7 +950,10 @@ enum MetricsFeatureTests {
                 && WidgetActionCommand(rawValue: "toggleTactileAudio") == .toggleTactileAudio
                 && WidgetActionCommand(rawValue: "cycleDisplayProfile") == .cycleDisplayProfile
                 && WidgetActionCommand(rawValue: "cycleWorkspaceProfile") == .cycleWorkspaceProfile
-                && WidgetActionCommand(rawValue: "refreshBatteries") == .refreshBatteries,
+                && WidgetActionCommand(rawValue: "refreshBatteries") == .refreshBatteries
+                && WidgetActionCommand(rawValue: "toggleDisplayBlackout") == .toggleDisplayBlackout
+                && WidgetActionCommand(rawValue: "toggleBatteryTopUp") == .toggleBatteryTopUp
+                && WidgetActionCommand(rawValue: "refreshAllWidgets") == .refreshAllWidgets,
                "widget action commands round-trip cleanly across extension IPC")
         suite.expect(WidgetStrings.supportedCodes == Set(AppLanguage.allCases.map(\.rawValue)),
                "widget strings cover every supported app language")

@@ -2238,6 +2238,7 @@ def main():
           + "struct MenuBarGlyph: View { var body: some View { EmptyView() } }\n"
           + "final class FeatureRuntime: ObservableObject {\nstatic let shared = FeatureRuntime()\nvar installed = true\n"
           + "func isAvailable(_ feature: AppFeature) -> Bool { installed }\n}\n"
+          + declaration(settings_card, "struct NativeSettingsIconBadge:")
           + declaration(settings_card, "struct SettingsCard<")
           + declaration(settings_card, "struct SettingsRow<")
           + feature_row

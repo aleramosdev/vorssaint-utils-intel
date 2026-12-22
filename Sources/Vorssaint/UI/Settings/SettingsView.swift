@@ -151,7 +151,7 @@ struct SettingsView: View {
 
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebar(searchResults: searchResults)
-                .navigationSplitViewColumnWidth(min: 198, ideal: 210, max: 240)
+                .navigationSplitViewColumnWidth(min: 206, ideal: 224, max: 256)
         } detail: {
             // NavigationSplitView's detail slot sometimes queries its content
             // for an unconstrained ideal size (settling the divider, or on a
@@ -348,37 +348,59 @@ struct SettingsView: View {
     @ViewBuilder
     private var normalSidebarRows: some View {
         let sections = sidebarSections
-        let items = directoryCache.items
-        let selectedID = SettingsSidebarSupport.selection(for: router.destination, in: items,
-                                                          preferredID: router.sidebarFeature.map { .feature($0) })
         ForEach(sections) { section in
             Section {
                 if !collapsedSectionIDs.contains(section.id) {
                     ForEach(section.items) { item in
-                        HStack(spacing: 9) {
-                            Image(systemName: item.icon)
-                                .foregroundStyle(selectedID == item.id
-                                    ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
-                                .frame(width: 18)
+                        let feature: AppFeature? = {
+                            if case .feature(let f) = item.id { return f }
+                            return nil
+                        }()
+                        let badgeColor = NativeSettingsPalette.color(for: item.destination.page, feature: feature)
+                        HStack(spacing: 8) {
+                            NativeSettingsIconBadge(
+                                symbol: item.icon,
+                                color: badgeColor,
+                                size: 20,
+                                iconSize: 10.5,
+                                cornerRadius: 5.5
+                            )
                             Text(item.title)
+                                .font(.system(size: 12.5, weight: .regular))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
                         }
+                        .padding(.vertical, 1)
                         .tag(item.id)
                         .id(item.id)
                         .help(item.title)
                     }
                 }
             } header: {
+                let collapsed = collapsedSectionIDs.contains(section.id)
                 Button {
                     if !collapsedSectionIDs.insert(section.id).inserted {
                         collapsedSectionIDs.remove(section.id)
                     }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: collapsedSectionIDs.contains(section.id)
-                            ? "chevron.right" : "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .frame(width: 12)
+                    HStack(spacing: 5) {
+                        Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.tertiary)
+                            .frame(width: 10)
                         Text(section.title)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 4)
+                        if collapsed {
+                            Text("\(section.items.count)")
+                                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(.quaternary.opacity(0.6)))
+                        }
                     }
                     .contentShape(Rectangle())
                 }
@@ -405,9 +427,19 @@ struct SettingsView: View {
         return Button {
             requestSearchItem(suggestion)
         } label: {
-            Label(group.pageItem.title, systemImage: group.pageItem.icon)
-                .fontWeight(.semibold)
-                .searchResultRowStyle(isSelected: isSelected)
+            HStack(spacing: 8) {
+                NativeSettingsIconBadge(
+                    symbol: group.pageItem.icon,
+                    color: NativeSettingsPalette.color(for: group.id),
+                    size: 18,
+                    iconSize: 9.5,
+                    cornerRadius: 5
+                )
+                Text(group.pageItem.title)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+            }
+            .searchResultRowStyle(isSelected: isSelected)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

@@ -9,12 +9,108 @@ import SwiftUI
 struct WidgetsSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var store = WidgetCustomizationStore.shared
+    @ObservedObject private var publisher = WidgetSnapshotPublisher.shared
     @StateObject private var btScanner = BluetoothDeviceScanner()
     @State private var iosAvailable = IOSDeviceBatterySampler.isLibimobiledeviceAvailable
     @State private var wifiIOSCount = 0
     @State private var checkingIOS = false
 
     private var s: WidgetSettingsStrings { FeatureStrings.widgetSettings(l10n.language) }
+    private var ws: WidgetStrings { WidgetStrings.localized(l10n.language.rawValue) }
+
+    private struct WidgetGalleryItem: Identifiable {
+        let id: String
+        let title: String
+        let description: String
+        let symbol: String
+        let tint: Color
+        let sizes: String
+    }
+
+    private var galleryItems: [WidgetGalleryItem] {
+        [
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.batteries,
+                title: ws.batteriesTitle,
+                description: ws.batteriesDescription,
+                symbol: "battery.100.bolt",
+                tint: .green,
+                sizes: "S · M · L"
+            ),
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.system,
+                title: ws.systemTitle,
+                description: ws.systemDescription,
+                symbol: "cpu",
+                tint: .blue,
+                sizes: "S · M · L"
+            ),
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.ai,
+                title: ws.aiTitle,
+                description: ws.aiDescription,
+                symbol: "sparkles",
+                tint: .purple,
+                sizes: "S · M · L"
+            ),
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.controls,
+                title: ws.controlsTitle,
+                description: ws.controlsDescription,
+                symbol: "switch.2",
+                tint: .orange,
+                sizes: "S · M"
+            ),
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.memory,
+                title: ws.memoryTitle,
+                description: ws.memoryDescription,
+                symbol: "memorychip",
+                tint: .cyan,
+                sizes: "S · M · L"
+            ),
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.network,
+                title: ws.networkTitle,
+                description: ws.networkDescription,
+                symbol: "wifi",
+                tint: .indigo,
+                sizes: "S · M"
+            ),
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.storage,
+                title: ws.storageTitle,
+                description: ws.storageDescription,
+                symbol: "internaldrive",
+                tint: .teal,
+                sizes: "S · M · L"
+            ),
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.thermals,
+                title: ws.thermalsTitle,
+                description: ws.thermalsDescription,
+                symbol: "thermometer.medium",
+                tint: .red,
+                sizes: "S · M"
+            ),
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.display,
+                title: ws.displayTitle,
+                description: ws.displayDescription,
+                symbol: "display",
+                tint: .mint,
+                sizes: "S · M"
+            ),
+            WidgetGalleryItem(
+                id: VorssaintWidgetKind.power,
+                title: ws.powerTitle,
+                description: ws.powerDescription,
+                symbol: "bolt.fill",
+                tint: .yellow,
+                sizes: "S · M"
+            ),
+        ]
+    }
 
     var body: some View {
         Form {
@@ -37,6 +133,27 @@ struct WidgetsSettings: View {
                     .foregroundStyle(.tertiary)
             } header: {
                 Text(s.pageTitle)
+            }
+
+            // MARK: - 0. Native Widget Gallery (10 Desktop Widgets)
+            Section {
+                Text(s.galleryCardCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(minimum: 200), spacing: 10),
+                        GridItem(.flexible(minimum: 200), spacing: 10),
+                    ],
+                    spacing: 8
+                ) {
+                    ForEach(galleryItems) { item in
+                        galleryRow(item)
+                    }
+                }
+                .padding(.vertical, 2)
+            } header: {
+                Text(s.galleryCardTitle)
             }
 
             // MARK: - 1. Devices currently tracked in Batteries Widget
@@ -158,6 +275,7 @@ struct WidgetsSettings: View {
                 Toggle(s.showOfflineRecentRow, isOn: $store.preferences.showOfflineRecentDevices)
                 Toggle(s.showGPUTempRow, isOn: $store.preferences.showSystemGPUTemp)
                 Toggle(s.showDiskFreeRow, isOn: $store.preferences.showSystemDiskFree)
+                Toggle(s.showSSDHealthRow, isOn: $store.preferences.showSystemSSDHealth)
 
                 Picker(s.aiPeriodRow, selection: $store.preferences.aiPeriod) {
                     Text(s.periodToday).tag(WidgetAIPeriod.today)
@@ -180,6 +298,65 @@ struct WidgetsSettings: View {
             btScanner.stopScan()
             WidgetSnapshotPublisher.shared.setSettingsPageVisible(false)
         }
+    }
+
+    @ViewBuilder
+    private func galleryRow(_ item: WidgetGalleryItem) -> some View {
+        let isActive = publisher.installedWidgetKinds.contains(item.id)
+        HStack(alignment: .top, spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(item.tint.gradient.opacity(0.2))
+                Image(systemName: item.symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(item.tint)
+            }
+            .frame(width: 28, height: 28)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(item.title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if isActive {
+                        HStack(spacing: 3) {
+                            Circle()
+                                .fill(Color.green)
+                                .frame(width: 5, height: 5)
+                            Text(s.galleryActiveBadge)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(.green)
+                        }
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Color.green.opacity(0.12), in: Capsule())
+                    } else {
+                        Text(item.sizes)
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                    }
+                }
+                Text(item.description)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(isActive ? 0.045 : 0.025))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(isActive ? Color.green.opacity(0.3) : Color.primary.opacity(0.06), lineWidth: 1)
+        )
     }
 
     @ViewBuilder
