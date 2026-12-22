@@ -65,6 +65,11 @@ enum BrightnessKeyRoutingTests {
         static let shared = SessionActivity()
         let isActive = true
     }
+    final class VirtualDisplayManager {
+        static let shared = VirtualDisplayManager()
+        var mirrorMap: [UInt32: UInt32] = [:]
+        func mirroredPhysicalDisplayID(for id: UInt32) -> UInt32? { mirrorMap[id] }
+    }
     enum BrightnessBridge {
         static let setBrightness: ((UInt32, Float) -> Int32)? = { _, _ in 0 }
     }

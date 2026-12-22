@@ -237,14 +237,17 @@ enum DefaultsKey {
     static let displayStudioInputAliases = "displayStudioInputAliases" // Data: [String: String] JSON (fingerprint#code -> alias)
     static let displayStudioVirtualSpecs = "displayStudioVirtualSpecs" // Data: [VirtualDisplaySpec] JSON
     static let displayStudioImageAdjustments = "displayStudioImageAdjustments" // Data: [String: DisplayImageAdjustment] JSON
+    static let displayStudioInstantHiDPIFingerprints = "displayStudioInstantHiDPIFingerprints" // [String] physical display fingerprints with persistent Instant HiDPI
     static let displayStudioAutoProfileEnabled = "displayStudioAutoProfileEnabled"
     static let displayStudioNightScheduleEnabled = "displayStudioNightScheduleEnabled"
+    static let displayStudioNightUseSolarSchedule = "displayStudioNightUseSolarSchedule" // Bool: auto sunrise/sunset schedule
     static let displayStudioNightKelvin = "displayStudioNightKelvin" // Double 2700...6500
     static let displayStudioNightStartHour = "displayStudioNightStartHour" // Int 0...23
     static let displayStudioNightEndHour = "displayStudioNightEndHour" // Int 0...23
     static let brightnessControlEnabled = "brightnessControlEnabled" // sliders for every display
     static let brightnessKeysEnabled = "brightnessKeysEnabled" // brightness keys act on the display under the pointer
     static let brightnessOSDEnabled = "brightnessOSDEnabled" // brightness adjustment overlay
+    static let brightnessSyncAcrossDisplays = "brightnessSyncAcrossDisplays" // sync brightness delta across all connected displays
     static let ddcVolumeStep = "ddcVolumeStep" // Double percent of the monitor's range per key press
     static let ddcVolumeMinimum = "ddcVolumeMinimum" // Int percent the volume keys stop at
     static let ddcVolumeMaximum = "ddcVolumeMaximum" // Int percent the volume keys stop at
@@ -1509,8 +1512,10 @@ enum Defaults {
         DefaultsKey.displayStudioInputAliases: Data(),
         DefaultsKey.displayStudioVirtualSpecs: Data(),
         DefaultsKey.displayStudioImageAdjustments: Data(),
+        DefaultsKey.displayStudioInstantHiDPIFingerprints: [String](),
         DefaultsKey.displayStudioAutoProfileEnabled: true,
         DefaultsKey.displayStudioNightScheduleEnabled: false,
+        DefaultsKey.displayStudioNightUseSolarSchedule: false,
         DefaultsKey.displayStudioNightKelvin: 3800.0,
         DefaultsKey.displayStudioNightStartHour: 21,
         DefaultsKey.displayStudioNightEndHour: 7,
@@ -1518,6 +1523,7 @@ enum Defaults {
         DefaultsKey.brightnessDisplayNames: [String: String](),
         DefaultsKey.brightnessKeysEnabled: false,
         DefaultsKey.brightnessOSDEnabled: false,
+        DefaultsKey.brightnessSyncAcrossDisplays: false,
         DefaultsKey.displayVolumeEnabled: false,
         DefaultsKey.displayVolumeKeysEnabled: false,
         DefaultsKey.ddcVolumeStep: MonitorVolumeKeySettings.defaultStepPercent,

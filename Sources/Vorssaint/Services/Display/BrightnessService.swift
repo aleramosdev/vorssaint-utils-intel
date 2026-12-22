@@ -799,25 +799,45 @@ final class BrightnessService: ObservableObject {
     /// step passes `smooth`, so a system display eases into it. A slider
     /// that shows the level itself passes `announces: false`.
     func setBrightness(_ value: Double, for id: CGDirectDisplayID,
-                       showOSD: Bool = false, smooth: Bool = false, announces: Bool = true) {
+                       showOSD: Bool = false, smooth: Bool = false, announces: Bool = true,
+                       syncOthers: Bool = true) {
         guard value.isFinite else { return }
+        let targetID = VirtualDisplayManager.shared.mirroredPhysicalDisplayID(for: id) ?? id
         let clamped = min(max(value, 0), 1)
+        let previousLevel = displays.first(where: { $0.id == targetID })?.brightness
         let shownInNotch = announces ? NotchService.shared.showBrightness(clamped) : false
-        if let index = displays.firstIndex(where: { $0.id == id }),
+        if let index = displays.firstIndex(where: { $0.id == targetID }),
            displays[index].brightness != clamped {
             displays[index].brightness = clamped
         }
         stateLock.lock()
         writeSequence &+= 1
-        pendingLevels[id] = PendingWrite(value: clamped,
-                                         showOSD: showOSD && !shownInNotch,
-                                         sequence: writeSequence, smooth: smooth)
-        lastApplied[id] = RememberedLevel(value: clamped,
-                                          fingerprint: Self.displayFingerprint(id))
-        levelKnownAt[id] = Date()
+        pendingLevels[targetID] = PendingWrite(value: clamped,
+                                               showOSD: showOSD && !shownInNotch,
+                                               sequence: writeSequence, smooth: smooth)
+        lastApplied[targetID] = RememberedLevel(value: clamped,
+                                                fingerprint: Self.displayFingerprint(targetID))
+        levelKnownAt[targetID] = Date()
         let schedule = !drainScheduled
         if schedule { drainScheduled = true }
         stateLock.unlock()
+
+        if syncOthers,
+           UserDefaults.standard.bool(forKey: DefaultsKey.brightnessSyncAcrossDisplays),
+           let previousLevel,
+           displays.count > 1 {
+            let delta = clamped - previousLevel
+            if abs(delta) > 0.0005 {
+                for other in displays where other.id != targetID && other.isActive {
+                    let synced = DisplayImageSupport.syncedBrightnessLevel(current: other.brightness, delta: delta)
+                    if abs(synced - other.brightness) > 0.0005 {
+                        setBrightness(synced, for: other.id, showOSD: false, smooth: smooth,
+                                      announces: false, syncOthers: false)
+                    }
+                }
+            }
+        }
+
         guard schedule else { return }
         workQueue.async { [weak self] in
             self?.drainPendingLevels()
@@ -1602,10 +1622,13 @@ final class BrightnessService: ObservableObject {
         var matched: UInt32 = 0
         let underPointer = followsPointer
             && CGGetDisplaysWithPoint(event.location, 1, &pointerDisplay, &matched) == .success && matched > 0
-        guard let displayID = BrightnessSupport.plainKeyTarget(followsPointer: followsPointer,
-                                                               pointerDisplay: underPointer ? pointerDisplay : nil,
-                                                               systemTarget: systemTarget)
+        guard let rawDisplayID = BrightnessSupport.plainKeyTarget(followsPointer: followsPointer,
+                                                                  pointerDisplay: underPointer ? pointerDisplay : nil,
+                                                                  systemTarget: systemTarget)
         else { return leaveToSystem() }
+        // If the pointer sits on a Virtual HiDPI mirror, route brightness keys
+        // directly to the underlying physical panel (hardware/DDC).
+        let displayID = VirtualDisplayManager.shared.mirroredPhysicalDisplayID(for: rawDisplayID) ?? rawDisplayID
 
         stateLock.lock()
         let route = routes[displayID]

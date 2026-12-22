@@ -376,6 +376,44 @@ enum DisplayStudioSupport {
         return nearest?.offset ?? 0
     }
 
+    /// Selects up to `maxCount` evenly-spaced visual scale cards (Larger Text
+    /// ↔ Default ↔ More Space) matching Apple's macOS Displays Settings picker,
+    /// always including the first, last and active resolution stops.
+    static func visualScaleStops(from stops: [ResolutionOption],
+                                 currentMode: ModeDescriptor?,
+                                 maxCount: Int = 5) -> [ResolutionOption] {
+        guard maxCount >= 2, stops.count > maxCount else { return stops }
+        var indices = Set<Int>([0, stops.count - 1])
+        let currentIdx = sliderIndex(for: currentMode, in: stops)
+        indices.insert(currentIdx)
+        let step = Double(stops.count - 1) / Double(maxCount - 1)
+        for slot in 1..<(maxCount - 1) {
+            let candidate = min(stops.count - 1, max(0, Int((Double(slot) * step).rounded())))
+            indices.insert(candidate)
+        }
+        while indices.count > maxCount {
+            // Drop the interior non-current index closest to a neighbor.
+            let sorted = indices.sorted()
+            var bestDrop: Int?
+            var smallestGap = Int.max
+            for pos in 1..<(sorted.count - 1) {
+                let idx = sorted[pos]
+                if idx == currentIdx { continue }
+                let gap = min(idx - sorted[pos - 1], sorted[pos + 1] - idx)
+                if gap < smallestGap {
+                    smallestGap = gap
+                    bestDrop = idx
+                }
+            }
+            if let drop = bestDrop {
+                indices.remove(drop)
+            } else {
+                break
+            }
+        }
+        return indices.sorted().map { stops[$0] }
+    }
+
     /// Maximum safe 2× HiDPI backing dimensions to avoid generating unsafe
     /// 8K/10K framebuffer modes (`native >= 3840` × 2) on macOS/Intel GPUs.
     static let maxSafeHiDPIBackingWidth = 6144

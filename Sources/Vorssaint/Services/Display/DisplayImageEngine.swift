@@ -538,12 +538,19 @@ final class DisplayImageEngine: ObservableObject {
     private func effectiveAdjustment(for fingerprint: String) -> DisplayStudioSupport.DisplayImageAdjustment {
         var effective = adjustment(for: fingerprint)
         if UserDefaults.standard.bool(forKey: DefaultsKey.displayStudioNightScheduleEnabled) {
-            let hour = Calendar.current.component(.hour, from: Date())
-            let startHour = UserDefaults.standard.integer(forKey: DefaultsKey.displayStudioNightStartHour)
-            let endHour = UserDefaults.standard.integer(forKey: DefaultsKey.displayStudioNightEndHour)
+            let useSolar = UserDefaults.standard.bool(forKey: DefaultsKey.displayStudioNightUseSolarSchedule)
             let nightKelvin = UserDefaults.standard.double(forKey: DefaultsKey.displayStudioNightKelvin)
             let clampedNight = nightKelvin >= 2700 ? nightKelvin : 3800
-            if DisplayImageSupport.isEveningScheduleActive(hour: hour, startHour: startHour, endHour: endHour) {
+            let isNightActive: Bool
+            if useSolar {
+                isNightActive = DisplayImageSupport.isSolarNightActive()
+            } else {
+                let hour = Calendar.current.component(.hour, from: Date())
+                let startHour = UserDefaults.standard.integer(forKey: DefaultsKey.displayStudioNightStartHour)
+                let endHour = UserDefaults.standard.integer(forKey: DefaultsKey.displayStudioNightEndHour)
+                isNightActive = DisplayImageSupport.isEveningScheduleActive(hour: hour, startHour: startHour, endHour: endHour)
+            }
+            if isNightActive {
                 effective.colorTemperatureKelvin = min(effective.colorTemperatureKelvin, clampedNight)
             }
         }

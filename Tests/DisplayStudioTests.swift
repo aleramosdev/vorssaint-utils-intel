@@ -484,5 +484,73 @@ enum DisplayStudioTests {
             isBuiltIn: true, model: "Mac16,1", localizedName: "Built-in Retina Display",
             potentialEDR: 2.0, externalEnabled: false),
                      "built-in XDR MacBook panel stays supported regardless of externalEnabled toggle")
+
+        // MARK: - Phase 3 Display Studio & HiDPI Pro Tests
+
+        // 6. Visual scale stops picker (always includes min, max and active stop, capped at maxCount)
+        let nineModes = [1024, 1280, 1440, 1600, 1680, 1920, 2048, 2560, 3008].enumerated().map { idx, w in
+            DisplayStudioSupport.ModeDescriptor(
+                modeID: Int32(idx + 1),
+                width: w,
+                height: Int((Double(w) / (16.0 / 9.0)).rounded()),
+                pixelWidth: w * 2,
+                pixelHeight: Int((Double(w) / (16.0 / 9.0)).rounded()) * 2,
+                refreshRate: 60,
+                isUsableForDesktop: true
+            )
+        }
+        let allStops = DisplayStudioSupport.sliderStops(from: nineModes, currentMode: nineModes[4])
+        let visual = DisplayStudioSupport.visualScaleStops(from: allStops, currentMode: nineModes[4], maxCount: 5)
+        suite.expect(visual.count == 5, "visualScaleStops caps 9 stops cleanly to 5 visual cards")
+        suite.expect(visual.first?.width == 1024 && visual.last?.width == 3008,
+                     "visualScaleStops always anchors smallest and largest logical widths")
+        suite.expect(visual.contains(where: { $0.width == 1680 }),
+                     "visualScaleStops always preserves the currently active resolution stop")
+
+        // 7. Multi-monitor synced brightness preserves per-display offset and clamps cleanly
+        suite.expect(abs(DisplayImageSupport.syncedBrightnessLevel(current: 0.4, delta: 0.2) - 0.6) < 0.0001,
+                     "syncedBrightnessLevel shifts sibling brightness by exact relative delta")
+        suite.expect(DisplayImageSupport.syncedBrightnessLevel(current: 0.9, delta: 0.3) == 1.0,
+                     "syncedBrightnessLevel clamps upper bound at 1.0")
+        suite.expect(DisplayImageSupport.syncedBrightnessLevel(current: 0.1, delta: -0.3) == 0.0,
+                     "syncedBrightnessLevel clamps lower bound at 0.0")
+        suite.expect(DisplayImageSupport.syncedBrightnessLevel(current: 0.5, delta: .nan) == 0.5,
+                     "syncedBrightnessLevel ignores non-finite deltas safely")
+
+        // 8. Local solar schedule (zero GPS/network) produces sensible hemisphere-aware windows
+        let saoPauloTZ = TimeZone(identifier: "America/Sao_Paulo") ?? .current
+        let nycTZ = TimeZone(identifier: "America/New_York") ?? .current
+        var decCal = Calendar(identifier: .gregorian)
+        decCal.timeZone = saoPauloTZ
+        let decDate = decCal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12, minute: 0)) ?? Date()
+        let spDec = DisplayImageSupport.approximateSolarWindow(date: decDate, timeZone: saoPauloTZ)
+        let nyDec = DisplayImageSupport.approximateSolarWindow(date: decDate, timeZone: nycTZ)
+        suite.expect(spDec.sunriseMinutes < spDec.sunsetMinutes && spDec.sunsetMinutes > 18 * 60,
+                     "Southern Hemisphere December sunset is after 18:00 local")
+        suite.expect(nyDec.sunsetMinutes < spDec.sunsetMinutes,
+                     "Northern Hemisphere December daylight is shorter than Southern Hemisphere December")
+        let noonDate = decCal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12, minute: 0)) ?? Date()
+        let midnightDate = decCal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 23, minute: 30)) ?? Date()
+        suite.expect(!DisplayImageSupport.isSolarNightActive(date: noonDate, timeZone: saoPauloTZ),
+                     "Local solar schedule is inactive at local noon")
+        suite.expect(DisplayImageSupport.isSolarNightActive(date: midnightDate, timeZone: saoPauloTZ),
+                     "Local solar schedule is active at 23:30 local")
+        suite.expect(DisplayImageSupport.formattedSolarWindow(date: noonDate, timeZone: saoPauloTZ).contains(":"),
+                     "formattedSolarWindow formats HH:MM range")
+
+        // 9. All 15 languages cover the Phase 3 DisplayStudioProStrings fields cleanly
+        for lang in AppLanguage.allCases {
+            let p = FeatureStrings.displayStudioPro(lang)
+            let fields = [
+                p.largerTextLabel, p.defaultScaleLabel, p.moreSpaceLabel,
+                p.syncBrightnessToggle, p.syncBrightnessCaption,
+                p.solarScheduleToggle, p.solarScheduleCaption,
+                p.dummyPresetsTitle, p.dummyPresetRecord1080,
+                p.dummyPresetRemote1440, p.dummyPresetSidecar43,
+                p.dummyPresetUltrawide, p.instantHiDPIAutoReconnectNote,
+            ]
+            suite.expect(fields.allSatisfy { !$0.isEmpty && !$0.contains("\u{2014}") },
+                         "Phase 3 DisplayStudioProStrings populated without em-dashes for \(lang.rawValue)")
+        }
     }
 }

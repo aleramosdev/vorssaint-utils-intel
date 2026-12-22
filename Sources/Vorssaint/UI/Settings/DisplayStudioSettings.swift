@@ -26,10 +26,12 @@ struct DisplayStudioSettings: View {
 
     @AppStorage(DefaultsKey.displayStudioAutoProfileEnabled) private var autoProfileEnabled = true
     @AppStorage(DefaultsKey.displayStudioNightScheduleEnabled) private var nightScheduleEnabled = false
+    @AppStorage(DefaultsKey.displayStudioNightUseSolarSchedule) private var nightUseSolarSchedule = false
     @AppStorage(DefaultsKey.displayStudioNightKelvin) private var nightKelvin = 3800.0
     @AppStorage(DefaultsKey.displayStudioNightStartHour) private var nightStartHour = 21
     @AppStorage(DefaultsKey.displayStudioNightEndHour) private var nightEndHour = 7
     @AppStorage(DefaultsKey.extraBrightnessExternalEnabled) private var extraBrightnessExternal = true
+    @AppStorage(DefaultsKey.brightnessSyncAcrossDisplays) private var brightnessSyncAcrossDisplays = false
 
     @State private var selectedTab: StudioTab = .displays
     @State private var newProfileName = ""
@@ -225,6 +227,16 @@ struct DisplayStudioSettings: View {
                     .controlSize(.small)
                     Spacer()
                 }
+
+                Divider()
+
+                SettingsRow(symbol: "sun.max.fill",
+                            title: pro.syncBrightnessToggle,
+                            caption: pro.syncBrightnessCaption,
+                            iconTint: .cyan) {
+                    Toggle(pro.syncBrightnessToggle, isOn: $brightnessSyncAcrossDisplays)
+                        .labelsHidden()
+                }
             }
         }
     }
@@ -382,20 +394,39 @@ struct DisplayStudioSettings: View {
 
     @ViewBuilder
     private func resolutionControls(for display: DisplayStudioService.ManagedDisplay) -> some View {
-        let stops = display.info.sliderStops
-        let showAll = showAllModesByID[display.id] ?? false
-        let menuOptions = showAll ? display.info.allGroupedResolutions : display.info.groupedResolutions
+        // When Instant HiDPI is active on a physical display, route the visual
+        // scale picker and slider directly to its mirrored Virtual HiDPI display
+        // so the user controls HiDPI scale seamlessly on the physical monitor card.
+        let virtualMirror = virtualDisplays.activeVirtualMirroring(physicalDisplayID: display.id)
+        let targetDisplay: DisplayStudioService.ManagedDisplay = {
+            if let virtualMirror,
+               let managedVirtual = studio.displays.first(where: { $0.id == virtualMirror.displayID }) {
+                return managedVirtual
+            }
+            return display
+        }()
+        let stops = targetDisplay.info.sliderStops
+        let visualStops = DisplayStudioSupport.visualScaleStops(from: stops, currentMode: targetDisplay.info.currentMode, maxCount: 5)
+        let showAll = showAllModesByID[targetDisplay.id] ?? false
+        let menuOptions = showAll ? targetDisplay.info.allGroupedResolutions : targetDisplay.info.groupedResolutions
 
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(strings.resolutionSection)
-                    .font(.subheadline.weight(.semibold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(strings.resolutionSection)
+                        .font(.subheadline.weight(.semibold))
+                    if virtualMirror != nil {
+                        Text(pro.instantHiDPIAutoReconnectNote)
+                            .font(.caption2)
+                            .foregroundStyle(.purple)
+                    }
+                }
                 Spacer()
-                if let current = display.info.currentMode {
+                if let current = targetDisplay.info.currentMode {
                     Menu {
                         ForEach(menuOptions) { option in
                             Button {
-                                studio.applyMode(option.bestMode, to: display.id)
+                                studio.applyMode(option.bestMode, to: targetDisplay.id)
                             } label: {
                                 let hiTag = option.isHiDPI ? " HiDPI (2x)" : " 1x"
                                 let backing = "\(option.bestMode.pixelWidth)×\(option.bestMode.pixelHeight)"
@@ -411,9 +442,54 @@ struct DisplayStudioSettings: View {
                 }
             }
 
+            // Native macOS System Settings-style visual scale cards
+            if visualStops.count >= 2 {
+                HStack(spacing: 8) {
+                    ForEach(Array(visualStops.enumerated()), id: \.element.id) { idx, option in
+                        let isSelected = targetDisplay.info.currentMode?.width == option.width
+                            && targetDisplay.info.currentMode?.height == option.height
+                        let caption: String = {
+                            if idx == 0 { return pro.largerTextLabel }
+                            if idx == visualStops.count - 1 { return pro.moreSpaceLabel }
+                            if idx == visualStops.count / 2 { return pro.defaultScaleLabel }
+                            return ""
+                        }()
+                        let scaleProgress = Double(idx) / Double(max(1, visualStops.count - 1))
+                        Button {
+                            studio.applyMode(option.bestMode, to: targetDisplay.id)
+                        } label: {
+                            VStack(spacing: 5) {
+                                NativeScaleThumbnail(
+                                    scaleProgress: scaleProgress,
+                                    isSelected: isSelected,
+                                    isHiDPI: option.isHiDPI
+                                )
+                                Text("\(option.width) × \(option.height)")
+                                    .font(.system(size: 9.5, weight: isSelected ? .semibold : .medium, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(isSelected ? .primary : .secondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                if !caption.isEmpty {
+                                    Text(caption)
+                                        .font(.system(size: 8.5, weight: .medium))
+                                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                        .lineLimit(1)
+                                } else {
+                                    Text(" ")
+                                        .font(.system(size: 8.5))
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
             if stops.count >= 2 {
-                let currentIndex = DisplayStudioSupport.sliderIndex(for: display.info.currentMode, in: stops)
-                let activeSliderValue = draggingResolutionStopByID[display.id] ?? Double(currentIndex)
+                let currentIndex = DisplayStudioSupport.sliderIndex(for: targetDisplay.info.currentMode, in: stops)
+                let activeSliderValue = draggingResolutionStopByID[targetDisplay.id] ?? Double(currentIndex)
                 let previewIdx = min(max(Int(activeSliderValue.rounded()), 0), stops.count - 1)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 10) {
@@ -422,17 +498,17 @@ struct DisplayStudioSettings: View {
                             .foregroundStyle(.secondary)
                         Slider(
                             value: Binding(
-                                get: { draggingResolutionStopByID[display.id] ?? Double(currentIndex) },
-                                set: { draggingResolutionStopByID[display.id] = $0 }
+                                get: { draggingResolutionStopByID[targetDisplay.id] ?? Double(currentIndex) },
+                                set: { draggingResolutionStopByID[targetDisplay.id] = $0 }
                             ),
                             in: 0...Double(stops.count - 1),
                             step: 1,
                             onEditingChanged: { editing in
                                 guard !editing else { return }
-                                let finalVal = draggingResolutionStopByID.removeValue(forKey: display.id) ?? Double(currentIndex)
+                                let finalVal = draggingResolutionStopByID.removeValue(forKey: targetDisplay.id) ?? Double(currentIndex)
                                 let targetIndex = min(max(Int(finalVal.rounded()), 0), stops.count - 1)
                                 guard targetIndex != currentIndex else { return }
-                                studio.applyMode(stops[targetIndex].bestMode, to: display.id)
+                                studio.applyMode(stops[targetIndex].bestMode, to: targetDisplay.id)
                             }
                         )
                         .accessibilityLabel(strings.hidpiScaleSlider)
@@ -440,7 +516,7 @@ struct DisplayStudioSettings: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    if draggingResolutionStopByID[display.id] != nil {
+                    if draggingResolutionStopByID[targetDisplay.id] != nil {
                         let preview = stops[previewIdx]
                         Text("\(preview.width) × \(preview.height)\(preview.isHiDPI ? " HiDPI" : " 1x")")
                             .font(.caption2.monospacedDigit())
@@ -968,6 +1044,37 @@ struct DisplayStudioSettings: View {
     private var virtualTab: some View {
         let physicalDisplays = studio.displays.filter { !$0.info.isVirtual }
         return VStack(alignment: .leading, spacing: 16) {
+            if virtualDisplays.isSupported {
+                SettingsCard(title: pro.dummyPresetsTitle) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        dummyPresetButton(
+                            symbol: "video.fill",
+                            title: pro.dummyPresetRecord1080,
+                            subtitle: "1920 × 1080 HiDPI · 60 Hz",
+                            preset: .fullHD169
+                        )
+                        dummyPresetButton(
+                            symbol: "desktopcomputer",
+                            title: pro.dummyPresetRemote1440,
+                            subtitle: "2560 × 1440 HiDPI · 60 Hz",
+                            preset: .qhd169
+                        )
+                        dummyPresetButton(
+                            symbol: "ipad.landscape",
+                            title: pro.dummyPresetSidecar43,
+                            subtitle: "1024 × 768 HiDPI · 60 Hz",
+                            preset: .tablet43
+                        )
+                        dummyPresetButton(
+                            symbol: "rectangle.wide.fill",
+                            title: pro.dummyPresetUltrawide,
+                            subtitle: "2560 × 1080 HiDPI · 60 Hz",
+                            preset: .ultrawide219
+                        )
+                    }
+                }
+            }
+
             SettingsCard(title: strings.virtualCreateSection) {
                 if !virtualDisplays.isSupported {
                     Text(strings.virtualUnsupportedNote)
@@ -1200,6 +1307,17 @@ struct DisplayStudioSettings: View {
                         }
                 }
                 if nightScheduleEnabled {
+                    SettingsRow(symbol: "sun.horizon.fill",
+                                title: pro.solarScheduleToggle,
+                                caption: "\(pro.solarScheduleCaption) (\(DisplayImageSupport.formattedSolarWindow()))",
+                                iconTint: .orange) {
+                        Toggle(pro.solarScheduleToggle, isOn: $nightUseSolarSchedule)
+                            .labelsHidden()
+                            .onChange(of: nightUseSolarSchedule) { _, _ in
+                                imageEngine.reapplyAllDisplays()
+                            }
+                    }
+
                     HStack(spacing: 12) {
                         Text("\(Int(nightKelvin.rounded()))K")
                             .font(.caption.monospacedDigit())
@@ -1209,21 +1327,23 @@ struct DisplayStudioSettings: View {
                             .onChange(of: nightKelvin) { _, _ in
                                 imageEngine.reapplyAllDisplays()
                             }
-                        Picker("", selection: $nightStartHour) {
-                            ForEach(0..<24, id: \.self) { h in Text("\(h):00").tag(h) }
+                        if !nightUseSolarSchedule {
+                            Picker("", selection: $nightStartHour) {
+                                ForEach(0..<24, id: \.self) { h in Text("\(h):00").tag(h) }
+                            }
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .frame(width: 72)
+                            .onChange(of: nightStartHour) { _, _ in imageEngine.reapplyAllDisplays() }
+                            Text("→").foregroundStyle(.secondary)
+                            Picker("", selection: $nightEndHour) {
+                                ForEach(0..<24, id: \.self) { h in Text("\(h):00").tag(h) }
+                            }
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .frame(width: 72)
+                            .onChange(of: nightEndHour) { _, _ in imageEngine.reapplyAllDisplays() }
                         }
-                        .labelsHidden()
-                        .controlSize(.small)
-                        .frame(width: 72)
-                        .onChange(of: nightStartHour) { _, _ in imageEngine.reapplyAllDisplays() }
-                        Text("→").foregroundStyle(.secondary)
-                        Picker("", selection: $nightEndHour) {
-                            ForEach(0..<24, id: \.self) { h in Text("\(h):00").tag(h) }
-                        }
-                        .labelsHidden()
-                        .controlSize(.small)
-                        .frame(width: 72)
-                        .onChange(of: nightEndHour) { _, _ in imageEngine.reapplyAllDisplays() }
                     }
                 }
 
@@ -1686,6 +1806,53 @@ struct DisplayStudioSettings: View {
         .frame(width: 380)
     }
 
+    private func dummyPresetButton(symbol: String,
+                                   title: String,
+                                   subtitle: String,
+                                   preset: DisplayImageSupport.VirtualDisplayPreset) -> some View {
+        Button {
+            let spec = DisplayImageSupport.VirtualDisplaySpec(
+                name: title,
+                preset: preset,
+                hiDPI: true,
+                refreshRate: 60,
+                connectOnLaunch: false
+            )
+            _ = virtualDisplays.createDisplay(from: spec, persist: true)
+        } label: {
+            HStack(spacing: 9) {
+                NativeSettingsIconBadge(symbol: symbol, color: .purple, size: 28, iconSize: 13, cornerRadius: 7)
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 10, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "plus.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     private func badge(_ text: String, tint: Color) -> some View {
         Text(text)
             .font(.system(size: 9.5, weight: .semibold))
@@ -1693,6 +1860,80 @@ struct DisplayStudioSettings: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(tint.opacity(0.14), in: Capsule())
+    }
+}
+
+/// Native macOS System Settings-style display scale thumbnail showing a miniature
+/// window whose visual density increases from Larger Text (`0.0`) to More Space (`1.0`).
+private struct NativeScaleThumbnail: View {
+    let scaleProgress: Double
+    let isSelected: Bool
+    let isHiDPI: Bool
+
+    var body: some View {
+        let clamped = min(1.0, max(0.0, scaleProgress))
+        let winScale = 0.86 - clamped * 0.28 // larger window for Larger Text, smaller for More Space
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: isSelected
+                            ? [Color.accentColor.opacity(0.24), Color.cyan.opacity(0.16)]
+                            : [Color.primary.opacity(0.08), Color.primary.opacity(0.04)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            // Miniature desktop window preview
+            VStack(alignment: .leading, spacing: 2.5) {
+                HStack(spacing: 2) {
+                    Circle().fill(Color.red.opacity(0.75)).frame(width: 3, height: 3)
+                    Circle().fill(Color.yellow.opacity(0.75)).frame(width: 3, height: 3)
+                    Circle().fill(Color.green.opacity(0.75)).frame(width: 3, height: 3)
+                    Spacer(minLength: 0)
+                }
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(Color.primary.opacity(0.32))
+                    .frame(height: 2.5)
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(Color.primary.opacity(0.18))
+                    .frame(width: 24 * winScale, height: 2)
+                Spacer(minLength: 0)
+            }
+            .padding(4)
+            .frame(width: 56 * winScale, height: 34 * winScale)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(Color(nsColor: .windowBackgroundColor).opacity(0.92))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+
+            if isHiDPI {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Text("2x")
+                            .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 3.5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.cyan.opacity(0.24)))
+                            .foregroundStyle(.cyan)
+                    }
+                    Spacer()
+                }
+                .padding(3.5)
+            }
+        }
+        .frame(height: 46)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.12),
+                              lineWidth: isSelected ? 2 : 0.5)
+        )
     }
 }
 

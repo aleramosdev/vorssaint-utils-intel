@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import CoreGraphics
 import Foundation
 import ObjectiveC.runtime
@@ -23,6 +24,7 @@ final class VirtualDisplayManager: ObservableObject {
 
     @Published private(set) var activeDisplays: [ActiveVirtualDisplay] = []
     @Published private(set) var savedSpecs: [DisplayImageSupport.VirtualDisplaySpec] = []
+    @Published private(set) var instantHiDPIFingerprints: Set<String> = []
     @Published private(set) var isSupported: Bool = false
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "dev.aleramos.vorssaint-utils-intel",
@@ -47,17 +49,39 @@ final class VirtualDisplayManager: ObservableObject {
     }
 
     private let virtualQueue = DispatchQueue(label: "dev.aleramos.vorssaint-utils-intel.virtual-display")
+    private let mirrorMapLock = NSLock()
+    private var virtualToPhysicalMirrorMap: [CGDirectDisplayID: CGDirectDisplayID] = [:]
     private var retainedHandles: [UUID: AnyObject] = [:]
     private var serialCounter: UInt32 = 1
+    private var reconnectObservers: [NSObjectProtocol] = []
+    private var pendingReconnectWork: DispatchWorkItem?
 
     private init() {
         isSupported = RuntimeBridge.isAvailable
         savedSpecs = DisplayImageSupport.decodeVirtualSpecs(
             from: UserDefaults.standard.data(forKey: DefaultsKey.displayStudioVirtualSpecs)
         )
+        let savedFingerprints = UserDefaults.standard.stringArray(forKey: DefaultsKey.displayStudioInstantHiDPIFingerprints) ?? []
+        instantHiDPIFingerprints = Set(savedFingerprints)
         DisplayStudioService.shared.virtualDisplayIDsProvider = { [weak self] in
             Set(self?.activeDisplays.map(\.displayID) ?? [])
         }
+    }
+
+    /// Thread-safe lookup returning the physical monitor ID mirrored onto a
+    /// virtual HiDPI display so brightness/DDC writes target the real hardware.
+    func mirroredPhysicalDisplayID(for virtualDisplayID: CGDirectDisplayID) -> CGDirectDisplayID? {
+        mirrorMapLock.withLock { virtualToPhysicalMirrorMap[virtualDisplayID] }
+    }
+
+    private func rebuildMirrorLookupLocked() {
+        var map: [CGDirectDisplayID: CGDirectDisplayID] = [:]
+        for item in activeDisplays {
+            if let physical = item.mirroredPhysicalID {
+                map[item.displayID] = physical
+            }
+        }
+        mirrorMapLock.withLock { virtualToPhysicalMirrorMap = map }
     }
 
     var activeDisplayIDs: Set<CGDirectDisplayID> {
@@ -66,10 +90,62 @@ final class VirtualDisplayManager: ObservableObject {
 
     func connectStartupDisplays() {
         guard isSupported else { return }
+        installAutoReconnectObserversIfNeeded()
         for spec in savedSpecs where spec.connectOnLaunch {
             if !activeDisplays.contains(where: { $0.spec.id == spec.id }) {
                 _ = createDisplay(from: spec, persist: false)
             }
+        }
+        scheduleInstantHiDPIReconnect(delay: 0.8)
+    }
+
+    private func installAutoReconnectObserversIfNeeded() {
+        guard reconnectObservers.isEmpty else { return }
+        let ws = NSWorkspace.shared.notificationCenter
+        let wake1 = ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.scheduleInstantHiDPIReconnect(delay: 1.4)
+        }
+        let wake2 = ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.scheduleInstantHiDPIReconnect(delay: 1.2)
+        }
+        let params = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.scheduleInstantHiDPIReconnect(delay: 1.0)
+        }
+        reconnectObservers = [wake1, wake2, params]
+    }
+
+    private func scheduleInstantHiDPIReconnect(delay: TimeInterval) {
+        guard isSupported, !instantHiDPIFingerprints.isEmpty else { return }
+        pendingReconnectWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.reconnectInstantHiDPIDisplays()
+        }
+        pendingReconnectWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Re-attaches persistent Instant HiDPI mirrors for any remembered physical
+    /// monitor currently online after login, sleep/wake or cable re-plug.
+    func reconnectInstantHiDPIDisplays() {
+        guard isSupported, !instantHiDPIFingerprints.isEmpty else { return }
+        let virtualIDs = activeDisplayIDs
+        let onlinePhysicals = DisplayModeEngine.snapshotAllDisplays(virtualDisplayIDs: virtualIDs)
+            .filter { !$0.isVirtual }
+
+        for physical in onlinePhysicals where instantHiDPIFingerprints.contains(physical.fingerprint) {
+            if let existing = activeVirtualMirroring(physicalDisplayID: physical.id) {
+                // Verify macOS did not break the mirror link during sleep/wake.
+                let currentMaster = CGDisplayMirrorsDisplay(physical.id)
+                if currentMaster != existing.displayID {
+                    _ = DisplayModeEngine.setMirroring(displayID: physical.id, mirrorOf: existing.displayID)
+                }
+                continue
+            }
+            spawnInstantHiDPIMirror(for: physical)
         }
     }
 
@@ -139,6 +215,7 @@ final class VirtualDisplayManager: ObservableObject {
                             displayID: existing.displayID,
                             mirroredPhysicalID: physicalID
                         )
+                        self.rebuildMirrorLookupLocked()
                     }
                     DisplayStudioService.shared.refresh(probeDDC: false)
                 } else {
@@ -170,6 +247,7 @@ final class VirtualDisplayManager: ObservableObject {
         }
         retainedHandles.removeValue(forKey: specID)
         activeDisplays.removeAll { $0.id == specID }
+        rebuildMirrorLookupLocked()
         DisplayStudioService.shared.refresh(probeDDC: false)
     }
 
@@ -181,14 +259,28 @@ final class VirtualDisplayManager: ObservableObject {
         activeDisplays.first(where: { $0.mirroredPhysicalID == physicalDisplayID })
     }
 
+    func hasPersistentInstantHiDPI(fingerprint: String) -> Bool {
+        instantHiDPIFingerprints.contains(fingerprint)
+    }
+
     /// 1-click Instant Reboot-Free Flexible HiDPI for ANY internal or external
-    /// physical monitor: spawns a matched ephemeral 2x HiDPI virtual screen
-    /// with an 8-stop smooth scaling ladder and mirrors the physical panel onto it.
+    /// physical monitor: spawns a matched 2x HiDPI virtual screen with a smooth
+    /// scaling ladder, mirrors the physical panel onto it, and remembers the
+    /// monitor fingerprint so HiDPI survives sleep/wake, re-plug and login.
     func toggleInstantHiDPI(for physical: DisplayModeEngine.LiveDisplayInfo) {
         if let existing = activeVirtualMirroring(physicalDisplayID: physical.id) {
+            instantHiDPIFingerprints.remove(physical.fingerprint)
+            persistInstantHiDPIFingerprints()
             disconnect(id: existing.id, removeSavedSpec: false)
             return
         }
+        instantHiDPIFingerprints.insert(physical.fingerprint)
+        persistInstantHiDPIFingerprints()
+        installAutoReconnectObserversIfNeeded()
+        spawnInstantHiDPIMirror(for: physical)
+    }
+
+    private func spawnInstantHiDPIMirror(for physical: DisplayModeEngine.LiveDisplayInfo) {
         // Cap logical HiDPI dimensions so 2x backing pixels fit reliably within
         // GPU limits (e.g. <= 6144x3456 on Intel) while preserving exact aspect ratio.
         let maxLogicalW = Self.maxBackingPixelsWide / 2
@@ -210,6 +302,11 @@ final class VirtualDisplayManager: ObservableObject {
             mirrorPhysicalFingerprint: physical.fingerprint
         )
         _ = createDisplay(from: spec, mirrorPhysicalID: physical.id, persist: false)
+    }
+
+    private func persistInstantHiDPIFingerprints() {
+        UserDefaults.standard.set(Array(instantHiDPIFingerprints).sorted(),
+                                  forKey: DefaultsKey.displayStudioInstantHiDPIFingerprints)
     }
 
     func connectSavedSpec(_ spec: DisplayImageSupport.VirtualDisplaySpec) {
@@ -246,6 +343,7 @@ final class VirtualDisplayManager: ObservableObject {
         }
         retainedHandles.removeValue(forKey: id)
         activeDisplays.removeAll { $0.id == id }
+        rebuildMirrorLookupLocked()
         if removeSavedSpec {
             savedSpecs.removeAll { $0.id == id }
             persistSpecs()
@@ -258,6 +356,13 @@ final class VirtualDisplayManager: ObservableObject {
     /// Cleanly disconnects all active virtual displays before app termination
     /// so no orphan displays remain registered in WindowServer.
     func disconnectAll() {
+        pendingReconnectWork?.cancel()
+        pendingReconnectWork = nil
+        for observer in reconnectObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            NotificationCenter.default.removeObserver(observer)
+        }
+        reconnectObservers.removeAll()
         for active in activeDisplays {
             if let physicalID = active.mirroredPhysicalID {
                 _ = DisplayModeEngine.setMirroring(displayID: physicalID, mirrorOf: nil)
@@ -265,6 +370,7 @@ final class VirtualDisplayManager: ObservableObject {
         }
         retainedHandles.removeAll()
         activeDisplays.removeAll()
+        rebuildMirrorLookupLocked()
     }
 
     private func persistSpecs() {

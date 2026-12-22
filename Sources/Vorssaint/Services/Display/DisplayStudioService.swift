@@ -128,6 +128,7 @@ final class DisplayStudioService: ObservableObject {
         revertTimer?.invalidate()
         revertTimer = nil
         pendingModeConfirmation = nil
+        DisplayModeConfirmHUD.dismiss()
         for work in debouncedSliderWork.values { work.cancel() }
         debouncedSliderWork.removeAll()
         pendingProfileDDCApplies.removeAll()
@@ -487,12 +488,18 @@ final class DisplayStudioService: ObservableObject {
         }
 
         revertTimer?.invalidate()
-        pendingModeConfirmation = PendingModeConfirmation(
+        let initialPending = PendingModeConfirmation(
             displayID: displayID,
             displayName: displayName,
             previousMode: baselinePrevious,
             appliedMode: mode,
             secondsRemaining: 15
+        )
+        pendingModeConfirmation = initialPending
+        DisplayModeConfirmHUD.show(
+            initialPending,
+            onKeep: { [weak self] in self?.confirmPendingMode() },
+            onRevert: { [weak self] in self?.revertPendingMode() }
         )
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] timer in
             guard let self else {
@@ -501,6 +508,7 @@ final class DisplayStudioService: ObservableObject {
             }
             guard var pending = self.pendingModeConfirmation else {
                 timer.invalidate()
+                DisplayModeConfirmHUD.dismiss()
                 return
             }
             if pending.secondsRemaining <= 1 {
@@ -509,6 +517,11 @@ final class DisplayStudioService: ObservableObject {
             } else {
                 pending.secondsRemaining -= 1
                 self.pendingModeConfirmation = pending
+                DisplayModeConfirmHUD.show(
+                    pending,
+                    onKeep: { [weak self] in self?.confirmPendingMode() },
+                    onRevert: { [weak self] in self?.revertPendingMode() }
+                )
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -519,11 +532,13 @@ final class DisplayStudioService: ObservableObject {
         revertTimer?.invalidate()
         revertTimer = nil
         pendingModeConfirmation = nil
+        DisplayModeConfirmHUD.dismiss()
     }
 
     func revertPendingMode() {
         revertTimer?.invalidate()
         revertTimer = nil
+        DisplayModeConfirmHUD.dismiss()
         guard let pending = pendingModeConfirmation else { return }
         pendingModeConfirmation = nil
         _ = DisplayModeEngine.applyMode(pending.previousMode, to: pending.displayID)

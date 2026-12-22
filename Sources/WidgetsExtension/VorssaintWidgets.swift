@@ -1298,79 +1298,55 @@ private struct BatteryWidgetView: View {
 
     private func mediumRingsLayout(_ devices: [BatteryHubDevice]) -> some View {
         let shown = Array(devices.prefix(4))
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label(entry.strings.batteriesTitle, systemImage: "battery.100.bolt")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
+        return HStack(spacing: 10) {
+            ForEach(shown) { device in
+                VStack(spacing: 5) {
+                    BatteryRing(device: device, diameter: 56, lineWidth: 5.5, iconSize: 18,
+                                theme: entry.resolvedTheme, renderingMode: renderingMode)
+                    Text(device.displayPercentText)
+                        .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .opacity(device.isConnected ? 1.0 : 0.65)
+                    if entry.showNames {
+                        Text(device.name)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    if entry.showComponents && !device.components.isEmpty {
+                        Text(device.components.prefix(3).map { "\($0.label) \($0.percent)%" }.joined(separator: " · "))
+                            .font(.system(size: 8.5, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 4) {
                 if devices.count > 4 {
                     Text("+\(devices.count - 4)")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
                 Button(intent: WidgetRefreshBatteriesIntent()) {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
             }
-            HStack(spacing: 10) {
-                ForEach(shown) { device in
-                    VStack(spacing: 4) {
-                        BatteryRing(device: device, diameter: 52, lineWidth: 5, iconSize: 17,
-                                    theme: entry.resolvedTheme, renderingMode: renderingMode)
-                        Text(device.displayPercentText)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .opacity(device.isConnected ? 1.0 : 0.65)
-                        if entry.showNames {
-                            Text(device.name)
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                        if entry.showComponents && !device.components.isEmpty {
-                            Text(device.components.prefix(3).map { "\($0.label) \($0.percent)%" }.joined(separator: " · "))
-                                .font(.system(size: 8.5, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func compactBarsLayout(_ devices: [BatteryHubDevice], maxCount: Int) -> some View {
         let shown = Array(devices.prefix(maxCount))
         return VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Label(entry.strings.batteriesTitle, systemImage: "battery.100.bolt")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if devices.count > maxCount {
-                    Text("+\(devices.count - maxCount)")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                if family != .systemSmall {
-                    Button(intent: WidgetRefreshBatteriesIntent()) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
             ForEach(shown) { device in
                 BatteryDetailRow(
                     device: device,
@@ -1388,23 +1364,8 @@ private struct BatteryWidgetView: View {
     }
 
     private func largeListLayout(_ devices: [BatteryHubDevice]) -> some View {
-        let shown = Array(devices.prefix(7))
+        let shown = Array(devices.prefix(8))
         return VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Label(entry.strings.batteriesTitle, systemImage: "battery.100.bolt")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(devices.count)")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.secondary)
-                Button(intent: WidgetRefreshBatteriesIntent()) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
             ForEach(shown) { device in
                 BatteryDetailRow(
                     device: device,
@@ -1612,26 +1573,8 @@ private struct SystemWidgetView: View {
 
     private func smallSystemLayout(_ metrics: WidgetSystemMetrics) -> some View {
         let isThrottling = (metrics.cpuSpeedLimitPercent ?? 100) < 100
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 4) {
-                Label(entry.strings.systemTitle, systemImage: "cpu")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 2)
-                if isThrottling, let speedLimit = metrics.cpuSpeedLimitPercent {
-                    HStack(spacing: 2) {
-                        Image(systemName: "flame.fill")
-                            .font(.system(size: 8.5, weight: .bold))
-                        Text("\(speedLimit)%")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                    }
-                    .foregroundStyle(renderingMode == .fullColor ? (speedLimit <= 75 ? Color.red : Color.orange) : Color.primary)
-                    .widgetAccentable()
-                }
-            }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+        return VStack(alignment: .leading, spacing: 7) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7)], spacing: 7) {
                 metricTile(label: entry.strings.cpu,
                            value: metrics.cpuPercent.map { "\($0)%" } ?? "--",
                            color: metrics.cpuPercent.map { WidgetStyle.usageColor(percent: $0, theme: entry.resolvedTheme, renderingMode: renderingMode) } ?? .secondary)
@@ -1663,19 +1606,41 @@ private struct SystemWidgetView: View {
                                color: .primary)
                 }
             }
-            Spacer(minLength: 0)
+            if isThrottling, let speedLimit = metrics.cpuSpeedLimitPercent {
+                HStack(spacing: 3) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 8.5, weight: .bold))
+                    Text("\(entry.strings.throttlingLabel) \(speedLimit)%")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(renderingMode == .fullColor ? (speedLimit <= 75 ? Color.red : Color.orange) : Color.primary)
+                .widgetAccentable()
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func mediumSystemLayout(_ metrics: WidgetSystemMetrics) -> some View {
         let isThrottling = (metrics.cpuSpeedLimitPercent ?? 100) < 100
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Label(entry.strings.systemTitle, systemImage: "cpu")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
+        return HStack(spacing: 14) {
+            HStack(spacing: 12) {
+                SystemGaugeRing(
+                    title: entry.strings.cpu,
+                    percent: metrics.cpuPercent,
+                    subtitle: nil,
+                    theme: entry.resolvedTheme,
+                    renderingMode: renderingMode
+                )
+                SystemGaugeRing(
+                    title: entry.strings.memory,
+                    percent: metrics.ramPercent,
+                    subtitle: metrics.ramUsedGB.map { String(format: "%.1fG", locale: Locale.autoupdatingCurrent, $0) },
+                    theme: entry.resolvedTheme,
+                    renderingMode: renderingMode
+                )
+            }
+            VStack(alignment: .leading, spacing: 6) {
                 if isThrottling, let speedLimit = metrics.cpuSpeedLimitPercent {
                     HStack(spacing: 3) {
                         Image(systemName: "flame.fill")
@@ -1690,52 +1655,31 @@ private struct SystemWidgetView: View {
                     .foregroundStyle(renderingMode == .fullColor ? (speedLimit <= 75 ? Color.red : Color.orange) : Color.primary)
                     .widgetAccentable()
                 }
-            }
-            HStack(spacing: 14) {
-                HStack(spacing: 12) {
-                    SystemGaugeRing(
-                        title: entry.strings.cpu,
-                        percent: metrics.cpuPercent,
-                        subtitle: nil,
-                        theme: entry.resolvedTheme,
-                        renderingMode: renderingMode
-                    )
-                    SystemGaugeRing(
-                        title: entry.strings.memory,
-                        percent: metrics.ramPercent,
-                        subtitle: metrics.ramUsedGB.map { String(format: "%.1fG", locale: Locale.autoupdatingCurrent, $0) },
-                        theme: entry.resolvedTheme,
-                        renderingMode: renderingMode
-                    )
+                statRow(icon: "thermometer.medium",
+                        label: "\(entry.strings.cpu) \(entry.strings.temperature)",
+                        value: WidgetStyle.formatTemp(metrics.cpuTempC, unit: metrics.temperatureUnit))
+                if entry.showGPUTemp, let gpuTemp = metrics.gpuTempC {
+                    statRow(icon: "thermometer.low",
+                            label: "GPU \(entry.strings.temperature)",
+                            value: WidgetStyle.formatTemp(gpuTemp, unit: metrics.temperatureUnit))
                 }
-                VStack(alignment: .leading, spacing: 5) {
-                    statRow(icon: "thermometer.medium",
-                            label: "\(entry.strings.cpu) \(entry.strings.temperature)",
-                            value: WidgetStyle.formatTemp(metrics.cpuTempC, unit: metrics.temperatureUnit))
-                    if entry.showGPUTemp, let gpuTemp = metrics.gpuTempC {
-                        statRow(icon: "thermometer.low",
-                                label: "GPU \(entry.strings.temperature)",
-                                value: WidgetStyle.formatTemp(gpuTemp, unit: metrics.temperatureUnit))
-                    }
-                    if entry.showDiskFree {
-                        statRow(icon: "internaldrive",
-                                label: entry.strings.diskFree,
-                                value: metrics.diskFreeGB.map { String(format: "%.0f GB", locale: Locale.autoupdatingCurrent, $0) } ?? "--")
-                    }
-                    if entry.showSSDHealth, let ssdHealth = metrics.ssdHealthPercent {
-                        let ssdValue = metrics.ssdTempC.map {
-                            "\(ssdHealth)% · \(WidgetStyle.formatTemp($0, unit: metrics.temperatureUnit))"
-                        } ?? "\(ssdHealth)%"
-                        statRow(icon: "internaldrive.fill",
-                                label: entry.strings.ssdHealthLabel,
-                                value: ssdValue)
-                    }
+                if entry.showDiskFree {
+                    statRow(icon: "internaldrive",
+                            label: entry.strings.diskFree,
+                            value: metrics.diskFreeGB.map { String(format: "%.0f GB", locale: Locale.autoupdatingCurrent, $0) } ?? "--")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                if entry.showSSDHealth, let ssdHealth = metrics.ssdHealthPercent {
+                    let ssdValue = metrics.ssdTempC.map {
+                        "\(ssdHealth)% · \(WidgetStyle.formatTemp($0, unit: metrics.temperatureUnit))"
+                    } ?? "\(ssdHealth)%"
+                    statRow(icon: "internaldrive.fill",
+                            label: entry.strings.ssdHealthLabel,
+                            value: ssdValue)
+                }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func metricTile(label: String, value: String, color: Color) -> some View {
@@ -1745,15 +1689,16 @@ private struct SystemWidgetView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .font(.system(size: 17, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.06)))
     }
 
     private func statRow(icon: String, label: String, value: String) -> some View {
@@ -1810,9 +1755,9 @@ private struct SystemGaugeRing: View {
                     }
                 }
             }
-            .frame(width: 58, height: 58)
+            .frame(width: 64, height: 64)
             Text(title)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(.secondary)
         }
     }
@@ -1866,10 +1811,11 @@ private struct AIUsageWidgetView: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text(entry.strings.aiTitle)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(WidgetStyle.aiAccent(theme: entry.resolvedTheme, renderingMode: renderingMode))
+                    .widgetAccentable()
+                Text(entry.periodLabel)
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -1888,17 +1834,18 @@ private struct AIUsageWidgetView: View {
                     .lineLimit(2)
             } else {
                 Text(WidgetStyle.formatTokens(m.tokens))
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: 27, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 if entry.showCost {
-                    Text("\(entry.periodLabel) · \(WidgetStyle.formatCost(m.cost))")
-                        .font(.system(size: 11, weight: .semibold))
+                    Text("\(WidgetStyle.formatCost(m.cost)) · \(m.requests) \(entry.strings.requests)")
+                        .font(.system(size: 10.5, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 } else {
-                    Text("\(entry.periodLabel) · \(m.requests) \(entry.strings.requests)")
+                    Text("\(m.requests) \(entry.strings.requests)")
                         .font(.system(size: 11, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -1935,14 +1882,15 @@ private struct AIUsageWidgetView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Text(entry.strings.aiTitle)
-                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(barColor)
+                        .widgetAccentable()
+                    Text(entry.periodLabel)
+                        .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 2)
                 Text(WidgetStyle.formatTokens(m.tokens))
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: 27, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -1953,7 +1901,7 @@ private struct AIUsageWidgetView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } else {
-                    Text("\(m.requests) \(entry.strings.requests) · \(entry.periodLabel)")
+                    Text("\(m.requests) \(entry.strings.requests)")
                         .font(.system(size: 10.5, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -1970,10 +1918,6 @@ private struct AIUsageWidgetView: View {
                             .font(.system(size: 10, weight: .semibold))
                             .lineLimit(1)
                     }
-                } else {
-                    Text(entry.periodLabel)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.tertiary)
                 }
             }
             .frame(width: 118, alignment: .leading)
@@ -2058,23 +2002,9 @@ private struct QuickControlsWidgetView: View {
         let workspaceSubtitle = state.activeWorkspaceProfileName
             ?? (state.workspaceProfilesCount > 0 ? "\(state.workspaceProfilesCount)" : "--")
 
-        return AnyView(VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 8) {
-            HStack(spacing: 5) {
-                Label(entry.strings.controlsTitle, systemImage: "slider.horizontal.3")
-                    .font(.system(size: family == .systemSmall ? 10.5 : 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 2)
-                Button(intent: WidgetRefreshBatteriesIntent()) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
-
+        return AnyView(Group {
             if family == .systemSmall {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7)], spacing: 7) {
                     controlTile(
                         intent: WidgetToggleKeepAwakeIntent(),
                         symbol: state.keepAwakeActive ? "cup.and.saucer.fill" : "cup.and.saucer",
@@ -2164,9 +2094,8 @@ private struct QuickControlsWidgetView: View {
                     )
                 }
             }
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+        .frame(maxWidth: .infinity, maxHeight: .infinity))
     }
 
     private func controlTile<I: AppIntent>(intent: I,
@@ -2205,23 +2134,23 @@ private struct QuickControlsWidgetView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
                 } else {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 9) {
                         Image(systemName: symbol)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(active ? accent : .secondary)
                             .widgetAccentable(active)
-                            .frame(width: 24, height: 24)
+                            .frame(width: 28, height: 28)
                             .background(
-                                RoundedRectangle(cornerRadius: 7)
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .fill(active ? accent.opacity(renderingMode == .fullColor ? 0.18 : 0.12) : Color.primary.opacity(0.06))
                                     .widgetAccentable(active)
                             )
-                        VStack(alignment: .leading, spacing: 1.5) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(title)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             Text(subtitle)
@@ -2232,13 +2161,13 @@ private struct QuickControlsWidgetView: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 10)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 9)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(active ? accent.opacity(renderingMode == .fullColor ? 0.12 : 0.08) : Color.primary.opacity(0.06))
                     .widgetAccentable(active)
             )
@@ -2294,13 +2223,27 @@ private struct MemoryWidgetView: View {
             (mem.cachedGB / total, WidgetStyle.themedColor(.teal, theme: entry.resolvedTheme, renderingMode: renderingMode).opacity(0.65)),
         ]
 
-        return AnyView(VStack(alignment: .leading, spacing: family == .systemSmall ? 7 : 8) {
-            NativeWidgetHeader(
-                symbol: "memorychip",
-                title: entry.strings.memoryTitle,
-                tint: WidgetStyle.themedColor(.indigo, theme: entry.resolvedTheme, renderingMode: renderingMode)
-            ) {
+        return AnyView(VStack(alignment: .leading, spacing: family == .systemSmall ? 8 : 9) {
+            HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("\(mem.usedPercent)%")
+                        .font(.system(size: family == .systemSmall ? 26 : 24, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                    Text("\(WidgetStyle.formatGB(mem.usedGB)) / \(WidgetStyle.formatGB(mem.totalGB, decimals: 0))")
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                Spacer(minLength: 4)
                 HStack(spacing: 5) {
+                    if family != .systemSmall, entry.configuration.showSwap, let swap = mem.swapUsedGB {
+                        Text("\(entry.strings.swapLabel) \(WidgetStyle.formatGB(swap))")
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(swap > 1.0 && renderingMode == .fullColor ? .orange : .secondary)
+                    }
                     Text(pressureText)
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .padding(.horizontal, 6)
@@ -2312,33 +2255,14 @@ private struct MemoryWidgetView: View {
                         Button(intent: WidgetRefreshAllIntent()) {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.tertiary)
                         }
                         .buttonStyle(.plain)
                     }
                 }
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text("\(mem.usedPercent)%")
-                    .font(.system(size: family == .systemSmall ? 24 : 22, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                Text("\(WidgetStyle.formatGB(mem.usedGB)) / \(WidgetStyle.formatGB(mem.totalGB, decimals: 0))")
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-                if family != .systemSmall, entry.configuration.showSwap, let swap = mem.swapUsedGB {
-                    Text("\(entry.strings.swapLabel) \(WidgetStyle.formatGB(swap))")
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(swap > 1.0 && renderingMode == .fullColor ? .orange : .secondary)
-                }
-            }
-
-            NativeSegmentedBar(segments: segments, height: family == .systemSmall ? 7 : 8)
+            NativeSegmentedBar(segments: segments, height: family == .systemSmall ? 8 : 9)
 
             if family == .systemSmall {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 5) {
@@ -2455,20 +2379,13 @@ private struct NetworkWidgetView: View {
         let downTint = WidgetStyle.themedColor(.cyan, theme: entry.resolvedTheme, renderingMode: renderingMode)
         let upTint = WidgetStyle.themedColor(.green, theme: entry.resolvedTheme, renderingMode: renderingMode)
 
-        return AnyView(VStack(alignment: .leading, spacing: 7) {
-            NativeWidgetHeader(symbol: headerSymbol, title: entry.strings.networkTitle, tint: tint) {
-                if let band = net.band, net.isConnected {
-                    Text(band)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1.5)
-                        .background(Capsule().fill(tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
-                        .foregroundStyle(tint)
-                        .widgetAccentable()
-                }
-            }
-
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
+                Image(systemName: headerSymbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .symbolRenderingMode(.hierarchical)
+                    .widgetAccentable()
                 Text(titleText)
                     .font(.system(size: family == .systemSmall ? 14 : 15, weight: .bold, design: .rounded))
                     .lineLimit(1)
@@ -2476,9 +2393,18 @@ private struct NetworkWidgetView: View {
                 Spacer(minLength: 4)
                 if family != .systemSmall, let tx = net.txRateMbps, tx > 0 {
                     Text("\(Int(tx.rounded())) Mbps")
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                }
+                if let band = net.band, net.isConnected {
+                    Text(band)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
+                        .foregroundStyle(tint)
+                        .widgetAccentable()
                 }
             }
 
@@ -2617,37 +2543,37 @@ private struct StorageWidgetView: View {
         let purgeColor = WidgetStyle.themedColor(.cyan, theme: entry.resolvedTheme, renderingMode: renderingMode).opacity(0.75)
         let tempUnit = entry.snapshot?.system?.temperatureUnit ?? entry.snapshot?.thermals?.temperatureUnit ?? "C"
 
-        return AnyView(VStack(alignment: .leading, spacing: 7) {
-            NativeWidgetHeader(symbol: "internaldrive", title: entry.strings.storageTitle, tint: accent) {
-                if let health = storage.ssdHealthPercent {
-                    HStack(spacing: 3) {
-                        if storage.ssdCriticalWarning {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 9))
-                                .foregroundStyle(renderingMode == .fullColor ? .red : .primary)
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
+            if family == .systemSmall {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(WidgetStyle.formatGB(root.freeGB, decimals: 0))
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Spacer(minLength: 2)
+                    if let health = storage.ssdHealthPercent {
+                        HStack(spacing: 2.5) {
+                            if storage.ssdCriticalWarning {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 8.5))
+                                    .foregroundStyle(renderingMode == .fullColor ? .red : .primary)
+                            }
+                            Text("\(health)%")
+                                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(storage.ssdCriticalWarning && renderingMode == .fullColor ? .red : .secondary)
                         }
-                        Text("\(entry.strings.ssdHealthLabel) \(health)%")
-                            .font(.system(size: 9, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(storage.ssdCriticalWarning && renderingMode == .fullColor ? .red : .secondary)
                     }
                 }
-            }
-
-            if family == .systemSmall {
-                Text(WidgetStyle.formatGB(root.freeGB, decimals: 0))
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
                 Text("\(entry.strings.diskFree) · \(root.name)")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 let total = max(1, root.totalGB)
                 let purgeFrac = entry.configuration.showPurgeable ? min((storage.purgeableGB ?? 0) / total, 0.4) : 0
                 let usedFrac = max(0, (root.usedGB / total) - purgeFrac)
-                NativeSegmentedBar(segments: [(usedFrac, accent), (purgeFrac, purgeColor)], height: 7)
+                NativeSegmentedBar(segments: [(usedFrac, accent), (purgeFrac, purgeColor)], height: 8)
                 Spacer(minLength: 0)
                 HStack(spacing: 6) {
                     if let temp = storage.ssdTempC {
@@ -2665,29 +2591,29 @@ private struct StorageWidgetView: View {
                     }
                 }
             } else {
-                let maxVolumes = family == .systemLarge ? 4 : 2
-                VStack(spacing: family == .systemLarge ? 10 : 7) {
+                let maxVolumes = family == .systemLarge ? 5 : 3
+                VStack(spacing: family == .systemLarge ? 10 : 8) {
                     ForEach(Array(storage.volumes.prefix(maxVolumes))) { vol in
                         let total = max(1, vol.totalGB)
                         let purgeFrac = (vol.id == root.id && entry.configuration.showPurgeable)
                             ? min((storage.purgeableGB ?? 0) / total, 0.4) : 0
                         let usedFrac = max(0, (vol.usedGB / total) - purgeFrac)
                         let barColor = WidgetStyle.usageColor(percent: vol.usedPercent, theme: entry.resolvedTheme, renderingMode: renderingMode)
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 3.5) {
                             HStack(spacing: 5) {
                                 Image(systemName: vol.isInternal ? "internaldrive.fill" : "externaldrive.fill")
-                                    .font(.system(size: 10.5))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                 Text(vol.name)
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 11.5, weight: .semibold))
                                     .lineLimit(1)
                                 Spacer(minLength: 4)
                                 Text("\(WidgetStyle.formatGB(vol.freeGB, decimals: 0)) \(entry.strings.diskFree)")
-                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
-                            NativeSegmentedBar(segments: [(usedFrac, barColor), (purgeFrac, purgeColor)], height: 6)
+                            NativeSegmentedBar(segments: [(usedFrac, barColor), (purgeFrac, purgeColor)], height: 7)
                         }
                     }
                 }
@@ -2706,8 +2632,14 @@ private struct StorageWidgetView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 2)
+                    if let health = storage.ssdHealthPercent {
+                        Text("\(entry.strings.ssdHealthLabel) \(health)%")
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(storage.ssdCriticalWarning && renderingMode == .fullColor ? .red : .secondary)
+                    }
                     if let temp = storage.ssdTempC {
-                        Text("SSD \(WidgetStyle.formatTemp(temp, unit: tempUnit))")
+                        Text(WidgetStyle.formatTemp(temp, unit: tempUnit))
                             .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -2760,24 +2692,9 @@ private struct ThermalsWidgetView: View {
             return "--"
         }()
 
-        return AnyView(VStack(alignment: .leading, spacing: 7) {
-            NativeWidgetHeader(
-                symbol: "thermometer.medium",
-                title: entry.strings.thermalsTitle,
-                tint: WidgetStyle.thermalColor(celsius: therm.cpuTempC, theme: entry.resolvedTheme, renderingMode: renderingMode)
-            ) {
-                Text(isThrottling ? "\(entry.strings.throttlingLabel) \(therm.cpuSpeedLimitPercent ?? 100)%" : entry.strings.nominalLabel)
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .padding(.horizontal, 5.5)
-                    .padding(.vertical, 1.5)
-                    .background(Capsule().fill(statusTint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
-                    .foregroundStyle(statusTint)
-                    .widgetAccentable()
-            }
-
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
             if family == .systemSmall {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7)], spacing: 7) {
                     sensorBox(label: entry.strings.cpu,
                               value: WidgetStyle.formatTemp(therm.cpuTempC, unit: therm.temperatureUnit),
                               color: WidgetStyle.thermalColor(celsius: therm.cpuTempC, theme: entry.resolvedTheme, renderingMode: renderingMode))
@@ -2790,6 +2707,13 @@ private struct ThermalsWidgetView: View {
                     sensorBox(label: entry.strings.fansLabel,
                               value: therm.fanRPMs.max().map { "\($0)" } ?? "--",
                               color: .primary)
+                }
+                if isThrottling {
+                    Text("\(entry.strings.throttlingLabel) \(therm.cpuSpeedLimitPercent ?? 100)%")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(statusTint)
+                        .widgetAccentable()
                 }
             } else {
                 HStack(spacing: 8) {
@@ -2807,9 +2731,9 @@ private struct ThermalsWidgetView: View {
                               color: WidgetStyle.thermalColor(celsius: therm.batteryTempC, theme: entry.resolvedTheme, renderingMode: renderingMode))
                 }
                 Spacer(minLength: 0)
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     Label(fanText, systemImage: "fan.fill")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.primary)
                     if let pct = therm.fanMaxPercent {
@@ -2825,29 +2749,37 @@ private struct ThermalsWidgetView: View {
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
+                    Text(isThrottling ? "\(entry.strings.throttlingLabel) \(therm.cpuSpeedLimitPercent ?? 100)%" : entry.strings.nominalLabel)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(statusTint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
+                        .foregroundStyle(statusTint)
+                        .widgetAccentable()
                 }
             }
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+        .frame(maxWidth: .infinity, maxHeight: .infinity))
     }
 
     private func sensorBox(label: String, value: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(label)
-                .font(.system(size: 9, weight: .medium))
+                .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .font(.system(size: 16.5, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(7)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.06)))
     }
 }
 
@@ -2886,37 +2818,41 @@ private struct DisplayWidgetView: View {
         let indigo = WidgetStyle.themedColor(.indigo, theme: entry.resolvedTheme, renderingMode: renderingMode)
         let resText = "\(display.logicalWidth) × \(display.logicalHeight)"
 
-        return AnyView(VStack(alignment: .leading, spacing: 7) {
-            NativeWidgetHeader(symbol: "display.2", title: display.primaryDisplayName, tint: cyan) {
-                HStack(spacing: 4) {
-                    if display.isHiDPI {
-                        Text(entry.strings.hidpiBadge)
-                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .background(Capsule().fill(cyan.opacity(renderingMode == .fullColor ? 0.18 : 0.1)))
-                            .foregroundStyle(cyan)
-                            .widgetAccentable()
-                    }
-                    if let hz = display.refreshHz, hz > 0 {
-                        Text("\(hz)Hz")
-                            .font(.system(size: 9, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 6) {
+                Text(resText)
+                    .font(.system(size: family == .systemSmall ? 17 : 20, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 2)
+                if display.isHiDPI {
+                    Text(entry.strings.hidpiBadge)
+                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(cyan.opacity(renderingMode == .fullColor ? 0.18 : 0.1)))
+                        .foregroundStyle(cyan)
+                        .widgetAccentable()
+                }
+                if let hz = display.refreshHz, hz > 0 {
+                    Text("\(hz)Hz")
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
                 }
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(resText)
-                    .font(.system(size: family == .systemSmall ? 16 : 18, weight: .bold, design: .rounded))
-                    .monospacedDigit()
+            HStack(spacing: 6) {
+                Text(display.primaryDisplayName)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 2)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
                 if let brightness = display.brightnessPercent {
                     Label("\(brightness)%", systemImage: "sun.max.fill")
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
@@ -3041,51 +2977,48 @@ private struct PowerWidgetView: View {
             renderingMode: renderingMode
         )
 
-        return AnyView(VStack(alignment: .leading, spacing: 7) {
-            NativeWidgetHeader(symbol: "bolt.batteryblock.fill", title: entry.strings.powerTitle, tint: tint) {
-                if power.chargeLimitEnabled, let limit = power.chargeLimitPercent {
-                    Text(power.topUpActive ? "100%" : "\(limit)%")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .padding(.horizontal, 5.5)
-                        .padding(.vertical, 1.5)
-                        .background(Capsule().fill(tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
-                        .foregroundStyle(tint)
-                        .widgetAccentable()
-                }
-            }
-
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
             if family == .systemSmall {
                 HStack(spacing: 10) {
                     ZStack {
                         Circle()
-                            .stroke(Color.primary.opacity(0.14), lineWidth: 5.5)
+                            .stroke(Color.primary.opacity(0.14), lineWidth: 6)
                         Circle()
                             .trim(from: 0, to: min(1.0, max(0.0, Double(pct) / 100.0)))
-                            .stroke(tint, style: StrokeStyle(lineWidth: 5.5, lineCap: .round))
+                            .stroke(tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                             .widgetAccentable()
                         Image(systemName: power.isCharging ? "bolt.fill" : (power.externalPower ? "powerplug.fill" : "battery.100"))
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(tint)
                             .widgetAccentable()
                     }
-                    .frame(width: 48, height: 48)
+                    .frame(width: 56, height: 56)
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(power.percent.map { "\($0)%" } ?? "--")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
                             .monospacedDigit()
                         if let adapter = power.adapterWatts {
                             Text("\(adapter) W")
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         } else if let watts = power.batteryWatts {
                             Text(String(format: "%.1f W", locale: Locale.autoupdatingCurrent, abs(watts)))
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
+                        }
+                        if power.chargeLimitEnabled, let limit = power.chargeLimitPercent {
+                            Text(power.topUpActive ? "100%" : "\(limit)%")
+                                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
+                                .foregroundStyle(tint)
+                                .widgetAccentable()
                         }
                     }
                 }
@@ -3106,32 +3039,30 @@ private struct PowerWidgetView: View {
                     }
                 }
             } else {
-                HStack(spacing: 12) {
-                    VStack(spacing: 4) {
-                        ZStack {
-                            Circle()
-                                .stroke(Color.primary.opacity(0.14), lineWidth: 6)
-                            Circle()
-                                .trim(from: 0, to: min(1.0, max(0.0, Double(pct) / 100.0)))
-                                .stroke(tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                                .widgetAccentable()
-                            VStack(spacing: 0) {
-                                Text(power.percent.map { "\($0)%" } ?? "--")
-                                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                                if power.isCharging || power.externalPower {
-                                    Image(systemName: power.isCharging ? "bolt.fill" : "powerplug.fill")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundStyle(tint)
-                                        .widgetAccentable()
-                                }
+                HStack(spacing: 14) {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.primary.opacity(0.14), lineWidth: 6.5)
+                        Circle()
+                            .trim(from: 0, to: min(1.0, max(0.0, Double(pct) / 100.0)))
+                            .stroke(tint, style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .widgetAccentable()
+                        VStack(spacing: 1) {
+                            Text(power.percent.map { "\($0)%" } ?? "--")
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                            if power.isCharging || power.externalPower {
+                                Image(systemName: power.isCharging ? "bolt.fill" : "powerplug.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(tint)
+                                    .widgetAccentable()
                             }
                         }
-                        .frame(width: 62, height: 62)
                     }
+                    .frame(width: 72, height: 72)
 
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 5) {
                         powerStatRow(label: entry.strings.healthLabel,
                                      value: power.healthPercent.map { "\($0)%" } ?? "--")
                         powerStatRow(label: entry.strings.cyclesLabel,
@@ -3143,31 +3074,42 @@ private struct PowerWidgetView: View {
                                          value: String(format: "%.1f W", locale: Locale.autoupdatingCurrent, abs(watts)))
                         }
                         if power.chargeLimitEnabled {
-                            Button(intent: WidgetToggleBatteryTopUpIntent()) {
-                                HStack(spacing: 4) {
-                                    Image(systemName: power.topUpActive ? "checkmark.circle.fill" : "bolt.circle.fill")
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                    Text(entry.strings.topUpLabel)
-                                        .font(.system(size: 9.5, weight: .semibold))
+                            HStack(spacing: 6) {
+                                if let limit = power.chargeLimitPercent {
+                                    Text(power.topUpActive ? "100%" : "\(limit)%")
+                                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                        .monospacedDigit()
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2.5)
+                                        .background(Capsule().fill(tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1)))
+                                        .foregroundStyle(tint)
+                                        .widgetAccentable()
                                 }
-                                .foregroundStyle(power.topUpActive ? tint : .primary)
-                                .widgetAccentable(power.topUpActive)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(
-                                    Capsule()
-                                        .fill(power.topUpActive ? tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1) : Color.primary.opacity(0.08))
-                                )
+                                Button(intent: WidgetToggleBatteryTopUpIntent()) {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: power.topUpActive ? "checkmark.circle.fill" : "bolt.circle.fill")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                        Text(entry.strings.topUpLabel)
+                                            .font(.system(size: 9.5, weight: .semibold))
+                                    }
+                                    .foregroundStyle(power.topUpActive ? tint : .primary)
+                                    .widgetAccentable(power.topUpActive)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(
+                                        Capsule()
+                                            .fill(power.topUpActive ? tint.opacity(renderingMode == .fullColor ? 0.16 : 0.1) : Color.primary.opacity(0.08))
+                                    )
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+        .frame(maxWidth: .infinity, maxHeight: .infinity))
     }
 
     private func powerStatRow(label: String, value: String) -> some View {
@@ -3186,37 +3128,6 @@ private struct PowerWidgetView: View {
 }
 
 // MARK: - Shared Native macOS Widget Primitives
-
-private struct NativeWidgetHeader<Trailing: View>: View {
-    let symbol: String
-    let title: String
-    let tint: Color
-    let trailing: Trailing
-
-    init(symbol: String, title: String, tint: Color, @ViewBuilder trailing: () -> Trailing) {
-        self.symbol = symbol
-        self.title = title
-        self.tint = tint
-        self.trailing = trailing()
-    }
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: symbol)
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(tint)
-                .symbolRenderingMode(.hierarchical)
-                .widgetAccentable()
-            Text(title)
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 2)
-            trailing
-        }
-    }
-}
 
 private struct NativeSegmentedBar: View {
     let segments: [(Double, Color)]

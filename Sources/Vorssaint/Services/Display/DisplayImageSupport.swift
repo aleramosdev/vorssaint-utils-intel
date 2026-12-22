@@ -155,7 +155,7 @@ enum DisplayImageSupport {
         return RGBTransferTables(red: outR, green: outG, blue: outB)
     }
 
-    // MARK: - Evening Schedule
+    // MARK: - Evening & Local Solar Schedule
 
     static func isEveningScheduleActive(hour: Int, startHour: Int, endHour: Int) -> Bool {
         let h = ((hour % 24) + 24) % 24
@@ -166,6 +166,64 @@ enum DisplayImageSupport {
             return h >= start && h < end
         }
         return h >= start || h < end
+    }
+
+    /// Clamps a sibling display's brightness after applying a relative delta
+    /// from the display the user just adjusted (preserving per-monitor offsets).
+    static func syncedBrightnessLevel(current: Double, delta: Double) -> Double {
+        guard current.isFinite, delta.isFinite else { return min(max(current.isFinite ? current : 0.5, 0), 1) }
+        return min(max(current + delta, 0), 1)
+    }
+
+    /// Estimates local sunrise and sunset (minutes since midnight) purely from
+    /// day-of-year and time-zone hemisphere — zero GPS, zero network requests.
+    static func approximateSolarWindow(date: Date = Date(),
+                                       timeZone: TimeZone = .current) -> (sunriseMinutes: Int, sunsetMinutes: Int) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let dayOfYear = cal.ordinality(of: .day, in: .year, for: date) ?? 172
+        let latitudeDeg = estimatedLatitudeDegrees(for: timeZone.identifier)
+        let latRad = latitudeDeg * .pi / 180.0
+        // Solar declination approximation (Cooper's equation)
+        let declinationDeg = 23.44 * sin((2.0 * .pi / 365.0) * Double(dayOfYear - 81))
+        let declRad = declinationDeg * .pi / 180.0
+        let cosHourAngle = min(max(-tan(latRad) * tan(declRad), -0.95), 0.95)
+        let halfDayHours = acos(cosHourAngle) * 180.0 / .pi / 15.0
+        let sunriseMinutes = max(240, min(540, Int(((12.0 - halfDayHours) * 60.0).rounded())))
+        let sunsetMinutes = max(900, min(1320, Int(((12.0 + halfDayHours) * 60.0).rounded())))
+        return (sunriseMinutes, sunsetMinutes)
+    }
+
+    static func isSolarNightActive(date: Date = Date(), timeZone: TimeZone = .current) -> Bool {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let comps = cal.dateComponents([.hour, .minute], from: date)
+        let nowMinutes = (comps.hour ?? 12) * 60 + (comps.minute ?? 0)
+        let window = approximateSolarWindow(date: date, timeZone: timeZone)
+        return nowMinutes < window.sunriseMinutes || nowMinutes >= window.sunsetMinutes
+    }
+
+    static func formattedSolarWindow(date: Date = Date(), timeZone: TimeZone = .current) -> String {
+        let w = approximateSolarWindow(date: date, timeZone: timeZone)
+        let fmt: (Int) -> String = { mins in
+            String(format: "%02d:%02d", mins / 60, mins % 60)
+        }
+        return "\(fmt(w.sunsetMinutes)) – \(fmt(w.sunriseMinutes))"
+    }
+
+    private static func estimatedLatitudeDegrees(for timeZoneID: String) -> Double {
+        let lower = timeZoneID.lowercased()
+        let southernHints = [
+            "sao_paulo", "rio_branco", "manaus", "fortaleza", "recife", "bahia", "belem",
+            "campo_grande", "cuiaba", "porto_velho", "araguaina", "maceio", "santarem",
+            "buenos_aires", "argentina", "montevideo", "santiago", "asuncion", "lima",
+            "la_paz", "australia", "auckland", "johannesburg", "cape_town", "harare",
+            "luanda", "maputo", "antananarivo", "windhoek", "jakarta", "makassar",
+        ]
+        if southernHints.contains(where: { lower.contains($0) }) {
+            return -25.0
+        }
+        return 38.0
     }
 
     // MARK: - .cube 3D & 1D LUT Parser

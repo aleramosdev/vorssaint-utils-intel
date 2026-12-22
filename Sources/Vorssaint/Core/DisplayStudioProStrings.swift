@@ -48,6 +48,19 @@ struct DisplayStudioProStrings {
     let pipFPSLabel: String
     let pipZoomLabel: String
     let menuBarMoreControls: String
+    let largerTextLabel: String
+    let defaultScaleLabel: String
+    let moreSpaceLabel: String
+    let syncBrightnessToggle: String
+    let syncBrightnessCaption: String
+    let solarScheduleToggle: String
+    let solarScheduleCaption: String
+    let dummyPresetsTitle: String
+    let dummyPresetRecord1080: String
+    let dummyPresetRemote1440: String
+    let dummyPresetSidecar43: String
+    let dummyPresetUltrawide: String
+    let instantHiDPIAutoReconnectNote: String
 
     static func localized(_ language: AppLanguage) -> Self {
         switch language {
@@ -110,7 +123,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "Stream Fullscreen",
         pipFPSLabel: "Frame Rate",
         pipZoomLabel: "Zoom",
-        menuBarMoreControls: "Display Controls"
+        menuBarMoreControls: "Display Controls",
+        largerTextLabel: "Larger Text",
+        defaultScaleLabel: "Default",
+        moreSpaceLabel: "More Space",
+        syncBrightnessToggle: "Sync Brightness Across Displays",
+        syncBrightnessCaption: "Adjusting one monitor shifts all others proportionally while keeping their relative offset.",
+        solarScheduleToggle: "Sunset to Sunrise (Automatic)",
+        solarScheduleCaption: "Estimated locally from your time zone and date with no GPS or network.",
+        dummyPresetsTitle: "Quick Dummy & Headless Displays",
+        dummyPresetRecord1080: "1080p Recording",
+        dummyPresetRemote1440: "1440p Remote",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Auto-reconnects after sleep, wake and login"
     )
 
     static let ptBR = Self(
@@ -154,7 +180,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "Transmitir em Tela Cheia",
         pipFPSLabel: "Quadros/s",
         pipZoomLabel: "Zoom",
-        menuBarMoreControls: "Controles de Tela"
+        menuBarMoreControls: "Controles de Tela",
+        largerTextLabel: "Texto Maior",
+        defaultScaleLabel: "Padrão",
+        moreSpaceLabel: "Mais Espaço",
+        syncBrightnessToggle: "Sincronizar Brilho entre Telas",
+        syncBrightnessCaption: "Ajustar um monitor move os demais proporcionalmente, mantendo a diferença entre eles.",
+        solarScheduleToggle: "Pôr do Sol ao Nascer do Sol (Automático)",
+        solarScheduleCaption: "Calculado localmente pelo fuso horário e data, sem GPS nem internet.",
+        dummyPresetsTitle: "Telas Virtuais Rápidas (Dummy / Headless)",
+        dummyPresetRecord1080: "Gravação 1080p",
+        dummyPresetRemote1440: "Acesso Remoto 1440p",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Reconecta automaticamente após repouso e login"
     )
 
     static let tr = Self(
@@ -198,7 +237,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "Tam Ekran Yayınla",
         pipFPSLabel: "Kare Hızı",
         pipZoomLabel: "Yakınlaştırma",
-        menuBarMoreControls: "Ekran Kontrolleri"
+        menuBarMoreControls: "Ekran Kontrolleri",
+        largerTextLabel: "Büyük Metin",
+        defaultScaleLabel: "Varsayılan",
+        moreSpaceLabel: "Daha Fazla Alan",
+        syncBrightnessToggle: "Ekranlar Arası Parlaklığı Eşitle",
+        syncBrightnessCaption: "Bir ekranı ayarlamak diğerlerini aralarındaki farkı koruyarak orantılı kaydırır.",
+        solarScheduleToggle: "Gün Batımından Doğumuna (Otomatik)",
+        solarScheduleCaption: "GPS veya ağ olmadan saat dilimi ve tarihten yerel olarak hesaplanır.",
+        dummyPresetsTitle: "Hızlı Sanal Ekranlar (Dummy / Headless)",
+        dummyPresetRecord1080: "1080p Kayıt",
+        dummyPresetRemote1440: "1440p Uzak Erişim",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Uyku, uyanma ve oturum sonrası otomatik bağlanır"
     )
 
     static let ru = Self(
@@ -242,7 +294,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "На весь экран",
         pipFPSLabel: "Кадров/с",
         pipZoomLabel: "Масштаб",
-        menuBarMoreControls: "Управление экраном"
+        menuBarMoreControls: "Управление экраном",
+        largerTextLabel: "Крупнее текст",
+        defaultScaleLabel: "По умолчанию",
+        moreSpaceLabel: "Больше места",
+        syncBrightnessToggle: "Синхронизировать яркость экранов",
+        syncBrightnessCaption: "Изменение яркости одного экрана пропорционально сдвигает остальные с сохранением разницы.",
+        solarScheduleToggle: "От заката до рассвета (авто)",
+        solarScheduleCaption: "Вычисляется локально по часовому поясу и дате без GPS и сети.",
+        dummyPresetsTitle: "Быстрые виртуальные экраны (Dummy)",
+        dummyPresetRecord1080: "Запись 1080p",
+        dummyPresetRemote1440: "Удалённый 1440p",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Автоподключение после сна и входа в систему"
     )
 
     static let es = Self(
@@ -286,7 +351,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "Transmitir a pantalla completa",
         pipFPSLabel: "FPS",
         pipZoomLabel: "Zoom",
-        menuBarMoreControls: "Controles de pantalla"
+        menuBarMoreControls: "Controles de pantalla",
+        largerTextLabel: "Texto mayor",
+        defaultScaleLabel: "Predeterminado",
+        moreSpaceLabel: "Más espacio",
+        syncBrightnessToggle: "Sincronizar brillo entre pantallas",
+        syncBrightnessCaption: "Ajustar un monitor desplaza los demás proporcionalmente manteniendo su diferencia.",
+        solarScheduleToggle: "Atardecer a amanecer (automático)",
+        solarScheduleCaption: "Calculado localmente según tu zona horaria y fecha sin GPS ni red.",
+        dummyPresetsTitle: "Pantallas virtuales rápidas (Dummy)",
+        dummyPresetRecord1080: "Grabación 1080p",
+        dummyPresetRemote1440: "Remoto 1440p",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Se reconecta automáticamente tras reposo e inicio"
     )
 
     static let sk = Self(
@@ -330,7 +408,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "Prenášať na celú obrazovku",
         pipFPSLabel: "Snímky/s",
         pipZoomLabel: "Priblíženie",
-        menuBarMoreControls: "Ovládanie displeja"
+        menuBarMoreControls: "Ovládanie displeja",
+        largerTextLabel: "Väčší text",
+        defaultScaleLabel: "Predvolené",
+        moreSpaceLabel: "Viac miesta",
+        syncBrightnessToggle: "Synchronizovať jas medzi displejmi",
+        syncBrightnessCaption: "Úprava jedného monitora pomerne posunie ostatné pri zachovaní ich rozdielu.",
+        solarScheduleToggle: "Od západu po východ slnka (auto)",
+        solarScheduleCaption: "Lokálny výpočet podľa časového pásma a dátumu bez GPS a siete.",
+        dummyPresetsTitle: "Rýchle virtuálne displeje (Dummy)",
+        dummyPresetRecord1080: "Záznam 1080p",
+        dummyPresetRemote1440: "Vzdialený 1440p",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Automatické obnovenie po spánku a prihlásení"
     )
 
     static let de = Self(
@@ -374,7 +465,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "Vollbild streamen",
         pipFPSLabel: "Bildrate",
         pipZoomLabel: "Zoom",
-        menuBarMoreControls: "Display-Steuerung"
+        menuBarMoreControls: "Display-Steuerung",
+        largerTextLabel: "Größerer Text",
+        defaultScaleLabel: "Standard",
+        moreSpaceLabel: "Mehr Fläche",
+        syncBrightnessToggle: "Helligkeit über Displays synchronisieren",
+        syncBrightnessCaption: "Ändert alle anderen Monitore proportional und behält deren relativen Abstand bei.",
+        solarScheduleToggle: "Sonnenuntergang bis -aufgang (Auto)",
+        solarScheduleCaption: "Lokal aus Zeitzone und Datum geschätzt, ganz ohne GPS oder Netzwerk.",
+        dummyPresetsTitle: "Schnelle Dummy- & Headless-Displays",
+        dummyPresetRecord1080: "1080p Aufnahme",
+        dummyPresetRemote1440: "1440p Remote",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Verbindet nach Ruhezustand und Anmeldung automatisch neu"
     )
 
     static let fr = Self(
@@ -418,7 +522,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "Diffuser en plein écran",
         pipFPSLabel: "Images/s",
         pipZoomLabel: "Zoom",
-        menuBarMoreControls: "Contrôles d’écran"
+        menuBarMoreControls: "Contrôles d’écran",
+        largerTextLabel: "Texte plus grand",
+        defaultScaleLabel: "Par défaut",
+        moreSpaceLabel: "Plus d’espace",
+        syncBrightnessToggle: "Synchroniser la luminosité des écrans",
+        syncBrightnessCaption: "Ajuster un écran décale les autres proportionnellement tout en gardant leur écart.",
+        solarScheduleToggle: "Coucher au lever du soleil (auto)",
+        solarScheduleCaption: "Estimé localement selon le fuseau horaire et la date, sans GPS ni réseau.",
+        dummyPresetsTitle: "Écrans virtuels rapides (Dummy)",
+        dummyPresetRecord1080: "Capture 1080p",
+        dummyPresetRemote1440: "Accès distant 1440p",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Reconnexion automatique après veille et ouverture"
     )
 
     static let it = Self(
@@ -462,7 +579,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "Streaming a schermo intero",
         pipFPSLabel: "FPS",
         pipZoomLabel: "Zoom",
-        menuBarMoreControls: "Controlli schermo"
+        menuBarMoreControls: "Controlli schermo",
+        largerTextLabel: "Testo più grande",
+        defaultScaleLabel: "Default",
+        moreSpaceLabel: "Più spazio",
+        syncBrightnessToggle: "Sincronizza luminosità tra schermi",
+        syncBrightnessCaption: "Regolare un monitor sposta gli altri proporzionalmente mantenendo il loro scarto.",
+        solarScheduleToggle: "Dal tramonto all’alba (automatico)",
+        solarScheduleCaption: "Stimato localmente da fuso orario e data senza GPS né rete.",
+        dummyPresetsTitle: "Schermi virtuali rapidi (Dummy)",
+        dummyPresetRecord1080: "Registrazione 1080p",
+        dummyPresetRemote1440: "Remoto 1440p",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Riconnessione automatica dopo stop e accesso"
     )
 
     static let ja = Self(
@@ -506,7 +636,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "フルスクリーン配信",
         pipFPSLabel: "フレームレート",
         pipZoomLabel: "ズーム",
-        menuBarMoreControls: "ディスプレイ操作"
+        menuBarMoreControls: "ディスプレイ操作",
+        largerTextLabel: "文字を拡大",
+        defaultScaleLabel: "デフォルト",
+        moreSpaceLabel: "スペースを拡大",
+        syncBrightnessToggle: "すべての画面で輝度を同期",
+        syncBrightnessCaption: "1 台の輝度を変更すると、差分を保ったまま他の画面も連動して調整されます。",
+        solarScheduleToggle: "日の入りから日の出まで（自動）",
+        solarScheduleCaption: "GPS や通信を使わず、タイムゾーンと日付からローカルで推定します。",
+        dummyPresetsTitle: "クイック仮想ディスプレイ (Dummy)",
+        dummyPresetRecord1080: "1080p 録画用",
+        dummyPresetRemote1440: "1440p リモート",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "ウルトラワイド 21:9",
+        instantHiDPIAutoReconnectNote: "スリープ解除・ログイン後に自動再接続"
     )
 
     static let ko = Self(
@@ -550,7 +693,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "전체 화면 스트리밍",
         pipFPSLabel: "프레임률",
         pipZoomLabel: "확대",
-        menuBarMoreControls: "디스플레이 제어"
+        menuBarMoreControls: "디스플레이 제어",
+        largerTextLabel: "더 큰 텍스트",
+        defaultScaleLabel: "기본값",
+        moreSpaceLabel: "더 넓은 공간",
+        syncBrightnessToggle: "모든 디스플레이 밝기 동기화",
+        syncBrightnessCaption: "한 화면의 밝기를 조절하면 상대 차이를 유지하며 다른 화면도 함께 조절됩니다.",
+        solarScheduleToggle: "일몰부터 일출까지 (자동)",
+        solarScheduleCaption: "GPS나 네트워크 없이 시간대와 날짜로 로컬에서 추정합니다.",
+        dummyPresetsTitle: "빠른 가상 디스플레이 (Dummy)",
+        dummyPresetRecord1080: "1080p 녹화용",
+        dummyPresetRemote1440: "1440p 원격용",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "울트라와이드 21:9",
+        instantHiDPIAutoReconnectNote: "잠자기 해제 및 로그인 후 자동 재연결"
     )
 
     static let uk = Self(
@@ -594,7 +750,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "На весь екран",
         pipFPSLabel: "Кадрів/с",
         pipZoomLabel: "Масштаб",
-        menuBarMoreControls: "Керування екраном"
+        menuBarMoreControls: "Керування екраном",
+        largerTextLabel: "Більший текст",
+        defaultScaleLabel: "Типово",
+        moreSpaceLabel: "Більше місця",
+        syncBrightnessToggle: "Синхронізувати яскравість екранів",
+        syncBrightnessCaption: "Зміна яскравості одного монітора пропорційно змінює інші зі збереженням різниці.",
+        solarScheduleToggle: "Від заходу до світанку (авто)",
+        solarScheduleCaption: "Обчислюється локально за часовим поясом і датою без GPS та мережі.",
+        dummyPresetsTitle: "Швидкі віртуальні дисплеї (Dummy)",
+        dummyPresetRecord1080: "Запис 1080p",
+        dummyPresetRemote1440: "Віддалений 1440p",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "Ultrawide 21:9",
+        instantHiDPIAutoReconnectNote: "Автопідключення після сну та входу"
     )
 
     static let zhHans = Self(
@@ -638,7 +807,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "全屏串流",
         pipFPSLabel: "帧率",
         pipZoomLabel: "缩放",
-        menuBarMoreControls: "显示器控制"
+        menuBarMoreControls: "显示器控制",
+        largerTextLabel: "较大字体",
+        defaultScaleLabel: "默认",
+        moreSpaceLabel: "更多空间",
+        syncBrightnessToggle: "同步多显示器亮度",
+        syncBrightnessCaption: "调节一台显示器时，其他显示器按相同差值同步变化。",
+        solarScheduleToggle: "日落至日出（自动）",
+        solarScheduleCaption: "仅根据本地时区与日期估算，无需 GPS 或网络。",
+        dummyPresetsTitle: "快速虚拟显示器 (Dummy / Headless)",
+        dummyPresetRecord1080: "1080p 录屏",
+        dummyPresetRemote1440: "1440p 远程",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "带鱼屏 21:9",
+        instantHiDPIAutoReconnectNote: "睡眠唤醒和登录后自动重连"
     )
 
     static let zhTW = Self(
@@ -682,7 +864,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "全螢幕串流",
         pipFPSLabel: "影格率",
         pipZoomLabel: "縮放",
-        menuBarMoreControls: "顯示器控制"
+        menuBarMoreControls: "顯示器控制",
+        largerTextLabel: "較大文字",
+        defaultScaleLabel: "預設",
+        moreSpaceLabel: "更多空間",
+        syncBrightnessToggle: "同步多顯示器亮度",
+        syncBrightnessCaption: "調整一台顯示器時，其他顯示器依相對差值同步調整。",
+        solarScheduleToggle: "日落至日出（自動）",
+        solarScheduleCaption: "僅依本地時區與日期估算，無需 GPS 或網路。",
+        dummyPresetsTitle: "快速虛擬顯示器 (Dummy / Headless)",
+        dummyPresetRecord1080: "1080p 錄影",
+        dummyPresetRemote1440: "1440p 遠端",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "超寬螢幕 21:9",
+        instantHiDPIAutoReconnectNote: "休眠喚醒與登入後自動重連"
     )
 
     static let zhHK = Self(
@@ -726,7 +921,20 @@ struct DisplayStudioProStrings {
         streamFullscreenLabel: "全螢幕串流",
         pipFPSLabel: "幀率",
         pipZoomLabel: "縮放",
-        menuBarMoreControls: "顯示器控制"
+        menuBarMoreControls: "顯示器控制",
+        largerTextLabel: "較大字體",
+        defaultScaleLabel: "預設",
+        moreSpaceLabel: "更多空間",
+        syncBrightnessToggle: "同步多顯示器亮度",
+        syncBrightnessCaption: "調校一部顯示器時，其餘顯示器按相對差值同步跟隨。",
+        solarScheduleToggle: "日落至日出（自動）",
+        solarScheduleCaption: "只靠本地時區同日期估算，唔使 GPS 或網絡。",
+        dummyPresetsTitle: "快速虛擬顯示器 (Dummy / Headless)",
+        dummyPresetRecord1080: "1080p 錄影",
+        dummyPresetRemote1440: "1440p 遙距",
+        dummyPresetSidecar43: "iPad / Sidecar 4:3",
+        dummyPresetUltrawide: "超闊螢幕 21:9",
+        instantHiDPIAutoReconnectNote: "睡眠喚醒同登入後自動重連"
     )
 }
 
