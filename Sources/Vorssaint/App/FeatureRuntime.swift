@@ -273,7 +273,10 @@ final class FeatureRuntime: ObservableObject {
         .smoothScroll: { SmoothScrollService.shared.syncWithPreferences() },
         .linearScroll: { ScrollInverter.shared.syncWithPreferences() },
         .scrollSpeed: { ScrollInverter.shared.syncWithPreferences() },
-        .mouseAcceleration: { MouseAccelerationService.shared.syncWithPreferences() },
+        .mouseAcceleration: {
+            MouseAccelerationService.shared.syncWithPreferences()
+            MagicMouseProService.shared.syncWithPreferences()
+        },
         .mouseNavigation: { MouseNavigationService.shared.syncWithPreferences() },
         .mouseButtonShortcuts: { MouseButtonShortcutService.shared.syncWithPreferences() },
         .middleClick: { MiddleClickService.shared.syncWithPreferences() },

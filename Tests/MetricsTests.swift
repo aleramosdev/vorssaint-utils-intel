@@ -184,6 +184,9 @@ struct MetricsTests {
             ("key-remapper", {
                 KeyRemapperTests.run(suite)
             }),
+            ("magic-mouse-pro", {
+                MagicMouseProTests.run(suite)
+            }),
             ("tactile-audio", {
                 TactileAudioTests.run(suite)
             }),

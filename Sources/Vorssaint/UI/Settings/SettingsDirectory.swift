@@ -465,6 +465,18 @@ enum SettingsDirectory {
             ]),
             (categories.windowsControls, [
                 SettingsDirectoryItem(page: .mouse, title: s.tabMouse, icon: "computermouse",
+                                       keywords: [
+                                        FeatureStrings.magicMouse(language).tabMagicPro,
+                                        FeatureStrings.magicMouse(language).detectedDevicesTitle,
+                                        FeatureStrings.magicMouse(language).magicMouseSection,
+                                        FeatureStrings.magicMouse(language).magicMouseToggle,
+                                        FeatureStrings.magicMouse(language).edgeGuardToggle,
+                                        FeatureStrings.magicMouse(language).curveSection,
+                                        FeatureStrings.magicMouse(language).curveToggle,
+                                        FeatureStrings.magicMouse(language).dragSection,
+                                        FeatureStrings.magicMouse(language).dragToggle,
+                                        "Magic Mouse", "TipTap", "DPI",
+                                       ],
                                        featureKeywords: [
                                         // The scrolling card shows while either of its features is on.
                                         (.scrollInverter, [s.invertMouseScroll, s.invertVerticalScroll,

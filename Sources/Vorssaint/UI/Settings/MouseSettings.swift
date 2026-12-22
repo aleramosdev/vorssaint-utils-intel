@@ -6,6 +6,12 @@ import SwiftUI
 /// The Mouse & Trackpad page: a legend of every mouse feature and whether it
 /// is on, each one a click away from its card, then one card per feature.
 struct MouseSettings: View {
+    private enum MouseTab: String, CaseIterable, Identifiable {
+        case general
+        case magicPro
+        var id: String { rawValue }
+    }
+
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var permissions = Permissions.shared
@@ -50,6 +56,9 @@ struct MouseSettings: View {
     @AppStorage(DefaultsKey.mouseClickDebounceWindowMs) private var mouseClickDebounceWindow =
         Defaults.defaultMouseClickDebounceWindowMs
     @State private var smoothScrollMoreOptionsExpanded = false
+    @State private var selectedTab: MouseTab = .general
+
+    private var magicStrings: MagicMouseStrings { FeatureStrings.magicMouse(l10n.language) }
 
     private var mouseClickDebounceText: MouseClickDebounceStrings {
         FeatureStrings.mouseClickDebounce(l10n.language)
@@ -67,55 +76,67 @@ struct MouseSettings: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !legendFeatures.isEmpty {
-                    legendCard
+
+                Picker("", selection: $selectedTab) {
+                    Text(magicStrings.tabGeneral).tag(MouseTab.general)
+                    Text(magicStrings.tabMagicPro).tag(MouseTab.magicPro)
                 }
-                if AppFeature.scrollInverter.isAvailable || AppFeature.scrollHorizontal.isAvailable {
-                    scrollCard
-                        .settingsSectionAnchor(.scrollDirection, cornerRadius: 16)
-                }
-                if AppFeature.scrollZoom.isAvailable {
-                    zoomCard
-                        .settingsSectionAnchor(.scrollZoom, cornerRadius: 16)
-                }
-                if AppFeature.focusFollowsMouse.isAvailable {
-                    focusFollowsMouseCard
-                        .settingsSectionAnchor(.focusFollowsMouse, cornerRadius: 16)
-                }
-                if AppFeature.smoothScroll.isAvailable {
-                    smoothScrollCard
-                        .settingsSectionAnchor(.smoothScroll, cornerRadius: 16)
-                }
-                if AppFeature.linearScroll.isAvailable {
-                    linearScrollCard
-                        .settingsSectionAnchor(.linearScroll, cornerRadius: 16)
-                }
-                if AppFeature.scrollSpeed.isAvailable {
-                    scrollSpeedCard
-                        .settingsSectionAnchor(.scrollSpeed, cornerRadius: 16)
-                }
-                if AppFeature.mouseAcceleration.isAvailable {
-                    accelerationCard
-                        .settingsSectionAnchor(.mouseAcceleration, cornerRadius: 16)
-                }
-                if AppFeature.mouseNavigation.isAvailable {
-                    navigationCard
-                        .settingsSectionAnchor(.mouseNavigation, cornerRadius: 16)
-                }
-                if AppFeature.mouseButtonShortcuts.isAvailable {
-                    MouseButtonShortcutsSection()
-                }
-                if AppFeature.mouseClickDebounce.isAvailable {
-                    clickDebounceCard
-                        .settingsSectionAnchor(.mouseClickDebounce, cornerRadius: 16)
-                }
-                if AppFeature.middleClick.isAvailable {
-                    middleClickCard
-                        .settingsSectionAnchor(.middleClick, cornerRadius: 16)
-                }
-                if accessibilityNoteVisible {
-                    SettingsCard(title: l10n.s.permissionRequired) {
-                        PermissionRow(kind: .accessibility)
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                if selectedTab == .magicPro {
+                    MagicMouseProSettingsView()
+                } else {
+                    if !legendFeatures.isEmpty {
+                        legendCard
+                    }
+                    if AppFeature.scrollInverter.isAvailable || AppFeature.scrollHorizontal.isAvailable {
+                        scrollCard
+                            .settingsSectionAnchor(.scrollDirection, cornerRadius: 16)
+                    }
+                    if AppFeature.scrollZoom.isAvailable {
+                        zoomCard
+                            .settingsSectionAnchor(.scrollZoom, cornerRadius: 16)
+                    }
+                    if AppFeature.focusFollowsMouse.isAvailable {
+                        focusFollowsMouseCard
+                            .settingsSectionAnchor(.focusFollowsMouse, cornerRadius: 16)
+                    }
+                    if AppFeature.smoothScroll.isAvailable {
+                        smoothScrollCard
+                            .settingsSectionAnchor(.smoothScroll, cornerRadius: 16)
+                    }
+                    if AppFeature.linearScroll.isAvailable {
+                        linearScrollCard
+                            .settingsSectionAnchor(.linearScroll, cornerRadius: 16)
+                    }
+                    if AppFeature.scrollSpeed.isAvailable {
+                        scrollSpeedCard
+                            .settingsSectionAnchor(.scrollSpeed, cornerRadius: 16)
+                    }
+                    if AppFeature.mouseAcceleration.isAvailable {
+                        accelerationCard
+                            .settingsSectionAnchor(.mouseAcceleration, cornerRadius: 16)
+                    }
+                    if AppFeature.mouseNavigation.isAvailable {
+                        navigationCard
+                            .settingsSectionAnchor(.mouseNavigation, cornerRadius: 16)
+                    }
+                    if AppFeature.mouseButtonShortcuts.isAvailable {
+                        MouseButtonShortcutsSection()
+                    }
+                    if AppFeature.mouseClickDebounce.isAvailable {
+                        clickDebounceCard
+                            .settingsSectionAnchor(.mouseClickDebounce, cornerRadius: 16)
+                    }
+                    if AppFeature.middleClick.isAvailable {
+                        middleClickCard
+                            .settingsSectionAnchor(.middleClick, cornerRadius: 16)
+                    }
+                    if accessibilityNoteVisible {
+                        SettingsCard(title: l10n.s.permissionRequired) {
+                            PermissionRow(kind: .accessibility)
+                        }
                     }
                 }
             }

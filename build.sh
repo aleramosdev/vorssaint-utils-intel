@@ -643,6 +643,8 @@ if (( TEST )); then
         Sources/Vorssaint/UI/DragSelectionWheel.swift
         Sources/Vorssaint/Services/SmoothScrollSupport.swift
         Sources/Vorssaint/Services/MouseAcceleration/MouseAccelerationSupport.swift
+        Sources/Vorssaint/Services/MagicMouse/MagicMouseSupport.swift
+        Sources/Vorssaint/Core/MagicMouseStrings.swift
         Sources/Vorssaint/Services/FocusFollowsMouse/FocusFollowsMouseSupport.swift
         Sources/Vorssaint/Services/AssistiveKeyboard.swift
         Sources/Vorssaint/Services/Switcher/SwitcherModels.swift
