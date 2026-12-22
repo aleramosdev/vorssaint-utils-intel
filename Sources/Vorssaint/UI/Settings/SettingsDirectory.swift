@@ -707,7 +707,20 @@ enum SettingsDirectory {
                                       icon: superKeySource.systemImage,
                                       keywords: SuperKeySource.allCases.map {
                                           FeatureStrings.superKey(language).sourceLabel($0)
-                                      }),
+                                      } + [
+                                          FeatureStrings.keyRemapper(language).tabRemapper,
+                                          FeatureStrings.keyRemapper(language).enableToggle,
+                                          FeatureStrings.keyRemapper(language).visualMapSection,
+                                          FeatureStrings.keyRemapper(language).windowsModeSection,
+                                          FeatureStrings.keyRemapper(language).windowsModeToggle,
+                                          FeatureStrings.keyRemapper(language).swapWinAltToggle,
+                                          FeatureStrings.keyRemapper(language).homeEndNavToggle,
+                                          FeatureStrings.keyRemapper(language).ctrlCopyPasteToggle,
+                                          FeatureStrings.keyRemapper(language).hidRulesSection,
+                                          FeatureStrings.keyRemapper(language).dualRoleSection,
+                                          FeatureStrings.keyRemapper(language).perAppSection,
+                                          "HID", "Windows", "Dual-Role", "ANSI", "ISO", "ABNT2",
+                                      ]),
                 SettingsDirectoryItem(page: .textSnippets,
                                       title: FeatureStrings.snippets(language).pageTitle,
                                       icon: "text.append",

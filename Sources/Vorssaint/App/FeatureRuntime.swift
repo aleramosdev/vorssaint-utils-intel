@@ -281,7 +281,10 @@ final class FeatureRuntime: ObservableObject {
         .keyboardDebounce: { KeyboardDebounceService.shared.syncWithPreferences() },
         .tactileAudio: { TactileAudioService.shared.syncWithPreferences() },
         .quitWindowProtection: { QuitProtectionService.shared.syncWithPreferences() },
-        .superKey: { SuperKeyService.shared.syncWithPreferences() },
+        .superKey: {
+            SuperKeyService.shared.syncWithPreferences()
+            KeyRemapperService.shared.syncWithPreferences()
+        },
         .textSnippets: {
             TextSnippetService.shared.syncWithPreferences()
             SnippetLibraryService.shared.syncWithPreferences()

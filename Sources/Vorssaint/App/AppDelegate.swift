@@ -392,8 +392,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         TactileAudioService.shared.suspend()
         MouseClickDebounceService.shared.suspend()
         TextSnippetService.shared.suspend()
-        // Takes the Super key mapping back out before the process goes away.
+        // Takes the Super key and Key Remapper HID mappings back out before quitting.
         SuperKeyService.shared.suspend()
+        KeyRemapperService.shared.suspend()
         // Dock's app and window switcher hotkeys persist after quit.
         AppSwitcher.shared.suspend()
         MouseButtonShortcutService.shared.suspend()

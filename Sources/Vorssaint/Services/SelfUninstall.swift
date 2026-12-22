@@ -179,9 +179,9 @@ enum SelfUninstall {
         KeyboardDebounceService.shared.suspend()
         TactileAudioService.shared.suspend()
         MouseClickDebounceService.shared.suspend()
-        // Also takes the Super key mapping back out, synchronously, so the
-        // key is never left remapped behind a tap that is about to die.
+        // Also takes the Super key and Key Remapper HID mappings back out synchronously.
         SuperKeyService.shared.suspend()
+        KeyRemapperService.shared.suspend()
         DockClickService.shared.suspend()
         MiddleClickService.shared.suspend()
         QuitProtectionService.shared.suspend()

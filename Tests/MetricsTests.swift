@@ -181,6 +181,9 @@ struct MetricsTests {
             ("display-studio", {
                 DisplayStudioTests.run(suite)
             }),
+            ("key-remapper", {
+                KeyRemapperTests.run(suite)
+            }),
             ("tactile-audio", {
                 TactileAudioTests.run(suite)
             }),

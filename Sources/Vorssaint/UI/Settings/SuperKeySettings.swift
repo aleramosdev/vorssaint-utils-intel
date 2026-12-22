@@ -4,6 +4,12 @@
 import SwiftUI
 
 struct SuperKeySettings: View {
+    private enum KeyboardTab: String, CaseIterable, Identifiable {
+        case superKey
+        case remapper
+        var id: String { rawValue }
+    }
+
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var superKey = SuperKeyService.shared
@@ -12,8 +18,10 @@ struct SuperKeySettings: View {
     @AppStorage(DefaultsKey.superKeyModifiers) private var modifierStorage =
         SuperKeySupport.defaultModifierStorageValue
     @AppStorage(DefaultsKey.superKeySoloAction) private var soloActionRaw = SuperKeySoloAction.none.rawValue
+    @State private var selectedTab: KeyboardTab = .superKey
 
     private var text: SuperKeyStrings { FeatureStrings.superKey(l10n.language) }
+    private var remapperStrings: KeyRemapperStrings { FeatureStrings.keyRemapper(l10n.language) }
 
     private struct ModifierChoice: Identifiable {
         let modifier: GlobalShortcutModifiers
@@ -30,6 +38,26 @@ struct SuperKeySettings: View {
     ]
 
     var body: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $selectedTab) {
+                Text(remapperStrings.tabSuperKey).tag(KeyboardTab.superKey)
+                Text(remapperStrings.tabRemapper).tag(KeyboardTab.remapper)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 340)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+
+            if selectedTab == .remapper {
+                KeyRemapperSettingsView()
+            } else {
+                superKeyForm
+            }
+        }
+    }
+
+    private var superKeyForm: some View {
         Form {
             Section(text.pageTitle) {
                 Toggle(text.enableToggle, isOn: $enabled)

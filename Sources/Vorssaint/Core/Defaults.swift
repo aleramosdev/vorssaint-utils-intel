@@ -89,6 +89,9 @@ enum DefaultsKey {
     static let superKeySource = "superKeySource"           // SuperKeySource raw value
     static let superKeyModifiers = "superKeyModifiers"     // GlobalShortcutModifiers storage tokens
     static let superKeySoloAction = "superKeySoloAction"  // SuperKeySoloAction raw value
+    static let keyRemapperEnabled = "keyRemapperEnabled"  // Key Remapper Pro master switch
+    static let keyRemapperState = "keyRemapperState"      // Data: KeyRemapperSupport.PersistedState JSON
+    static let keyRemapperDirtyHIDScopes = "keyRemapperDirtyHIDScopes" // [String] hidutil matching args for crash recovery
     // Machine state, never exported: whether the keyboard mapping is in place
     // and which source to take back after a crash.
     static let superKeyMappingApplied = "superKeyMappingApplied"
@@ -1393,6 +1396,9 @@ enum Defaults {
         DefaultsKey.superKeySource: SuperKeySource.capsLock.rawValue,
         DefaultsKey.superKeyModifiers: SuperKeySupport.defaultModifierStorageValue,
         DefaultsKey.superKeySoloAction: SuperKeySoloAction.none.rawValue,
+        DefaultsKey.keyRemapperEnabled: false,
+        DefaultsKey.keyRemapperState: Data(),
+        DefaultsKey.keyRemapperDirtyHIDScopes: [String](),
         DefaultsKey.smoothScrollExceptions: [String](),
         DefaultsKey.linearScrollExceptions: [String](),
         DefaultsKey.scrollSpeedExceptions: [String](),
