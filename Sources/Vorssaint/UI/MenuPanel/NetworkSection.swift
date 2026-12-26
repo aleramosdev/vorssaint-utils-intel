@@ -9,6 +9,7 @@ struct NetworkSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @ObservedObject private var speed = SpeedTest.shared
+    @ObservedObject private var inspector = SystemInspectorService.shared
     @StateObject private var addresses = NetworkAddressService()
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
@@ -33,6 +34,10 @@ struct NetworkSection: View {
                      supportsEditing: true,
                      resetAction: resetPanelDefaults) { editing in
             VStack(alignment: .leading, spacing: 10) {
+                if !editing {
+                    wifiQuickDiagnosticsStrip
+                    Divider()
+                }
                 ForEach(Array(blocks(editing: editing).enumerated()), id: \.element) { index, block in
                     if index > 0 { Divider() }
                     PanelReorderableItem(item: block,
@@ -52,6 +57,7 @@ struct NetworkSection: View {
             .panelCard()
         }
         .onAppear {
+            inspector.refreshNetwork()
             if netApps {
                 startNetworkMonitoringIfNeeded()
             }
@@ -76,6 +82,83 @@ struct NetworkSection: View {
             appRows = []
             appRowsLoading = false
             stopNetworkMonitoringIfNeeded()
+        }
+    }
+
+    private var wifiQuickDiagnosticsStrip: some View {
+        let strings = FeatureStrings.systemInspector(l10n.language)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "wifi")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.teal)
+                if let wifi = inspector.wifi {
+                    Text(wifi.ssid ?? wifi.networkServiceName ?? wifi.interfaceName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                    if let band = wifi.band, let ch = wifi.channel {
+                        Text("\(band) · Ch \(ch)")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if let rssi = wifi.rssi {
+                        let qColor: Color = rssi >= -60 ? Color.green : (rssi >= -72 ? Color.orange : Color.red)
+                        Text("\(rssi) dBm")
+                            .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(qColor.opacity(0.16)))
+                            .foregroundStyle(qColor)
+                    }
+                } else {
+                    Text(strings.networkSection)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                Button {
+                    SettingsRouter.shared.page = .hardwareInspector
+                    appDelegate()?.openSettingsWindow()
+                } label: {
+                    Image(systemName: "chevron.right.circle")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(strings.tabHardwareInspector)
+            }
+
+            HStack(spacing: 6) {
+                Button {
+                    inspector.runLatencyCheck()
+                } label: {
+                    Label(inspector.isRunningPing ? strings.runningLatencyLabel : strings.runLatencyButton,
+                          systemImage: "waveform.path.ecg")
+                        .font(.system(size: 9.5, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(inspector.isRunningPing)
+
+                Button {
+                    inspector.flushDNSCache(prompt: strings.adminPromptFlushDNS,
+                                            doneLabel: strings.dnsFlushedLabel)
+                } label: {
+                    Text(strings.flushDNSButton)
+                        .font(.system(size: 9.5, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+
+                Spacer(minLength: 0)
+            }
+
+            if let net = inspector.internetPing {
+                Text("1.1.1.1: \(String(format: "%.1f ms • ±%.1f ms", net.avgMs, net.jitterMs))")
+                    .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(net.packetLossPercent > 0 ? Color.red : Color.green)
+            }
         }
     }
 

@@ -627,6 +627,56 @@ struct SettingsView: View {
         case .energy: EnergySettings(focus: router.destination.sectionAnchor)
         case .displayStudio: DisplayStudioSettings()
         case .monitor: MonitorSettings()
+        case .performanceStudio:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(FeatureStrings.performanceStudio(l10n.language).tabPerformanceStudio).font(.title2.bold())
+                    PerformanceStudioSettingsView()
+                }
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+                .padding(22)
+            }
+        case .hardwareInspector:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(FeatureStrings.systemInspector(l10n.language).tabHardwareInspector).font(.title2.bold())
+                    SystemInspectorSettingsView()
+                }
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+                .padding(22)
+            }
+        case .swissArmy:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(FeatureStrings.swissArmy(l10n.language).tabSwissArmy).font(.title2.bold())
+                    SwissArmySettingsView()
+                }
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+                .padding(22)
+            }
+        case .keyRemapper:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(FeatureStrings.keyRemapper(l10n.language).tabRemapper).font(.title2.bold())
+                    KeyRemapperSettingsView()
+                }
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+                .padding(22)
+            }
+        case .magicMousePro:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(FeatureStrings.magicMouse(l10n.language).tabMagicPro).font(.title2.bold())
+                    MagicMouseProSettingsView()
+                }
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+                .padding(22)
+            }
         case .widgets: WidgetsSettings()
         case .mouse: MouseSettings()
         case .switcher: SwitcherSettings()

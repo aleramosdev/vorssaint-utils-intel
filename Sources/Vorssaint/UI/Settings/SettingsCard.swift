@@ -29,11 +29,13 @@ enum NativeSettingsPalette {
         case .general: return Color(nsColor: .systemGray)
         case .features: return .indigo
         case .widgets: return .blue
-        case .monitor: return .indigo
+        case .monitor, .performanceStudio: return .indigo
+        case .hardwareInspector: return .teal
+        case .swissArmy: return .orange
         case .displayStudio: return .cyan
         case .energy: return .green
         case .notch, .notchMascot: return .indigo
-        case .mouse, .keyDebounce, .superKey, .shortcuts, .textSnippets: return .purple
+        case .mouse, .magicMousePro, .keyRemapper, .keyDebounce, .superKey, .shortcuts, .textSnippets: return .purple
         case .tactileAudio: return .pink
         case .switcher, .dock, .windowLayout, .autoQuit, .quitProtection: return .blue
         case .clipboard, .cutPaste, .shelf, .cleaner, .uninstaller, .homebrew, .appUpdates: return .orange

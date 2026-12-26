@@ -25,6 +25,7 @@ struct SystemSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @ObservedObject private var thermalSampler = ThermalThrottleSampler.shared
+    @ObservedObject private var memoryStudio = MemoryStudioService.shared
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
     let showConnectedDevices: () -> Void
@@ -556,6 +557,40 @@ struct SystemSection: View {
                 memorySecondaryRow(l10n.s.memoryCompressed, monitor.snapshot.memoryCompressed)
                 memorySecondaryRow(l10n.s.memoryCachedFiles, monitor.snapshot.memoryCached)
                 memorySecondaryRow(l10n.s.memorySwapUsed, monitor.snapshot.memorySwapUsed)
+                if !editing {
+                    let perfStrings = FeatureStrings.performanceStudio(l10n.language)
+                    HStack(spacing: 6) {
+                        Button {
+                            memoryStudio.purgeMemoryNow()
+                        } label: {
+                            Label(memoryStudio.isPurging ? perfStrings.purgingLabel : perfStrings.purgeMemoryButton,
+                                  systemImage: "memorychip")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.mini)
+                        .disabled(memoryStudio.isPurging)
+
+                        if let freed = memoryStudio.lastPurgeFreedMB {
+                            Text(String(format: perfStrings.purgeFreedFormat, freed))
+                                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(Color.green)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Button {
+                            SettingsRouter.shared.page = .performanceStudio
+                            appDelegate()?.openSettingsWindow()
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 10))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .help(perfStrings.tabPerformanceStudio)
+                    }
+                    .padding(.top, 2)
+                }
                 let memoryHistory = MonitorMemoryMetric.current.history(in: monitor.snapshot)
                 if graphMemory, memoryHistory.count >= 2 {
                     Sparkline(values: memoryHistory,

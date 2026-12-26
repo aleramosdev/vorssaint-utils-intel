@@ -592,6 +592,8 @@ struct UtilitiesSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
+    @ObservedObject private var memoryStudio = MemoryStudioService.shared
+    @ObservedObject private var wol = WakeOnLANService.shared
     @State private var showUninstaller = false
     @State private var showCleanerPanel = false
     @State private var showURLCleaner = false
@@ -679,13 +681,18 @@ struct UtilitiesSection: View {
                     showPortManagerPanel = false
                 }
             } else {
-                PanelRowGroup(items: items(editing: editing), showsDragHandles: editing) { item in
-                    PanelReorderableItem(item: item,
-                                         isEnabled: editing,
-                                         previewsAsCard: true,
-                                         order: itemOrderBinding,
-                                         dragging: $draggingItem) {
-                        itemView(item, editing: editing)
+                VStack(alignment: .leading, spacing: 8) {
+                    if !editing {
+                        proToolsQuickStrip
+                    }
+                    PanelRowGroup(items: items(editing: editing), showsDragHandles: editing) { item in
+                        PanelReorderableItem(item: item,
+                                             isEnabled: editing,
+                                             previewsAsCard: true,
+                                             order: itemOrderBinding,
+                                             dragging: $draggingItem) {
+                            itemView(item, editing: editing)
+                        }
                     }
                 }
             }
@@ -702,6 +709,92 @@ struct UtilitiesSection: View {
             PanelInteractionState.shared.viewKeepsPopoverOpen = false
             PanelInteractionState.shared.hostedSettingsPage = nil
         }
+    }
+
+    private var proToolsQuickStrip: some View {
+        let swiss = FeatureStrings.swissArmy(l10n.language)
+        let perf = FeatureStrings.performanceStudio(l10n.language)
+        let insp = FeatureStrings.systemInspector(l10n.language)
+        let keyStr = FeatureStrings.keyRemapper(l10n.language)
+        let mouseStr = FeatureStrings.magicMouse(l10n.language)
+        let dispStr = FeatureStrings.displayStudio(l10n.language)
+        let cols = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
+
+        return VStack(alignment: .leading, spacing: 6) {
+            LazyVGrid(columns: cols, spacing: 6) {
+                proChip(title: swiss.screenRulerTitle, symbol: "ruler", tint: .cyan) {
+                    appDelegate()?.closePopover()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        Task { @MainActor in ScreenRulerService.shared.show() }
+                    }
+                }
+                proChip(title: memoryStudio.isPurging ? perf.purgingLabel : perf.purgeMemoryButton,
+                        symbol: "memorychip", tint: .indigo) {
+                    memoryStudio.purgeMemoryNow()
+                }
+                proChip(title: dispStr.pageTitle, symbol: "display.2", tint: .blue) {
+                    SettingsRouter.shared.page = .displayStudio
+                    appDelegate()?.openSettingsWindow()
+                }
+                proChip(title: insp.tabHardwareInspector, symbol: "cpu.fill", tint: .teal) {
+                    SettingsRouter.shared.page = .hardwareInspector
+                    appDelegate()?.openSettingsWindow()
+                }
+                proChip(title: keyStr.tabRemapper, symbol: "keyboard.badge.ellipsis", tint: .purple) {
+                    SettingsRouter.shared.page = .keyRemapper
+                    appDelegate()?.openSettingsWindow()
+                }
+                proChip(title: mouseStr.tabMagicPro, symbol: "magicmouse.fill", tint: .purple) {
+                    SettingsRouter.shared.page = .magicMousePro
+                    appDelegate()?.openSettingsWindow()
+                }
+                proChip(title: perf.tabPerformanceStudio, symbol: "gauge.with.dots.needle.67percent", tint: .indigo) {
+                    SettingsRouter.shared.page = .performanceStudio
+                    appDelegate()?.openSettingsWindow()
+                }
+                proChip(title: swiss.tabSwissArmy, symbol: "bolt.badge.automatic", tint: .orange) {
+                    SettingsRouter.shared.page = .swissArmy
+                    appDelegate()?.openSettingsWindow()
+                }
+            }
+
+            if !wol.hosts.isEmpty {
+                HStack(spacing: 5) {
+                    Image(systemName: "power")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(Color.green)
+                    ForEach(wol.hosts.prefix(3)) { host in
+                        Button(host.name) {
+                            wol.sendWakePacket(to: host,
+                                               successLabel: swiss.wolSentLabel,
+                                               failureLabel: swiss.wolFailedLabel)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(8)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func proChip(title: String, symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                NativeSettingsIconBadge(symbol: symbol, color: tint, size: 18, iconSize: 9.5, cornerRadius: 5)
+                Text(title)
+                    .font(.system(size: 10, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     /// The Settings page that belongs to whichever tool the section is
@@ -1177,6 +1270,8 @@ struct QuickControlsSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
+    @ObservedObject private var memoryStudio = MemoryStudioService.shared
+    @ObservedObject private var wol = WakeOnLANService.shared
     @ObservedObject private var inverter = ScrollInverter.shared
     @ObservedObject private var switcher = AppSwitcher.shared
     @ObservedObject private var dockPreview = DockPreviewService.shared

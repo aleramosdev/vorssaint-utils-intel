@@ -7,8 +7,8 @@ import Foundation
 /// The Settings pages. Lives here (without SwiftUI) so the visibility rules
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
-    case general, features, energy, displayStudio, monitor, widgets
-    case mouse, switcher, dock, keyDebounce, tactileAudio, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot
+    case general, features, energy, displayStudio, monitor, performanceStudio, hardwareInspector, swissArmy, widgets
+    case mouse, magicMousePro, keyRemapper, switcher, dock, keyDebounce, tactileAudio, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -495,7 +495,7 @@ enum FeatureVisibilitySupport {
         case .notchMascot: return [.notchMascot]
         case .radialMenu: return [.radialMenu]
         case .commandBar: return [.commandBar]
-        case .general, .features, .widgets, .shortcuts, .advanced, .about, .releaseNotes, .support:
+        case .general, .features, .performanceStudio, .hardwareInspector, .swissArmy, .keyRemapper, .magicMousePro, .widgets, .shortcuts, .advanced, .about, .releaseNotes, .support:
             return []
         }
     }

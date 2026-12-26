@@ -6,6 +6,7 @@ import SwiftUI
 struct FanControlSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = FanControlService.shared
+    @ObservedObject private var thermalTuning = ThermalTuningService.shared
     @AppStorage(DefaultsKey.fanControlMode) private var modeRaw = FanControlMode.system.rawValue
     @AppStorage(DefaultsKey.fanControlCoolingLevel) private var coolingLevel =
         FanControlPolicy.defaultCoolingLevel
@@ -23,27 +24,83 @@ struct FanControlSection: View {
 
     var body: some View {
         PanelSection(.fanControl, title: strings.title, collapsible: collapsible) {
-            FanControlCardContent(strings: strings,
-                                  betaLabel: l10n.s.betaBadge,
-                                  snapshot: service.snapshot,
-                                  fallbackFanSpeeds: fallbackFanSpeeds,
-                                  accessState: service.accessState,
-                                  error: service.error,
-                                  isWorking: service.isWorking,
-                                  systemControlUnconfirmed: service.awaitingSystemControl,
-                                  interruption: service.interruption,
-                                  mode: modeBinding,
-                                  coolingLevel: $coolingLevel,
-                                  curves: curvesBinding,
-                                  resume: $resume,
-                                  temperatureUnit: displayTemperatureUnit,
-                                  authorize: service.authorize,
-                                  applyConfiguration: service.applyConfiguration,
-                                  stopCooling: service.returnToSystem)
-                .panelCard()
-                .onAppear { service.panelDidAppear() }
-                .onDisappear { service.panelDidDisappear() }
-                .onChange(of: resume) { _, _ in service.resumePreferenceDidChange() }
+            VStack(alignment: .leading, spacing: 8) {
+                FanControlCardContent(strings: strings,
+                                      betaLabel: l10n.s.betaBadge,
+                                      snapshot: service.snapshot,
+                                      fallbackFanSpeeds: fallbackFanSpeeds,
+                                      accessState: service.accessState,
+                                      error: service.error,
+                                      isWorking: service.isWorking,
+                                      systemControlUnconfirmed: service.awaitingSystemControl,
+                                      interruption: service.interruption,
+                                      mode: modeBinding,
+                                      coolingLevel: $coolingLevel,
+                                      curves: curvesBinding,
+                                      resume: $resume,
+                                      temperatureUnit: displayTemperatureUnit,
+                                      authorize: service.authorize,
+                                      applyConfiguration: service.applyConfiguration,
+                                      stopCooling: service.returnToSystem)
+
+                Divider()
+                thermalPresetsBar
+            }
+            .panelCard()
+            .onAppear { service.panelDidAppear() }
+            .onDisappear { service.panelDidDisappear() }
+            .onChange(of: resume) { _, _ in service.resumePreferenceDidChange() }
+        }
+    }
+
+    private var thermalPresetsBar: some View {
+        let perfStrings = FeatureStrings.performanceStudio(l10n.language)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(perfStrings.thermalPresetsLabel)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    SettingsRouter.shared.page = .performanceStudio
+                    appDelegate()?.openSettingsWindow()
+                } label: {
+                    Label(perfStrings.startCalibrationButton, systemImage: "gauge.with.dots.needle.67percent")
+                        .font(.system(size: 9.5, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+            HStack(spacing: 4) {
+                ForEach(ThermalTuningSupport.ThermalPreset.allCases) { preset in
+                    let active = thermalTuning.activePreset == preset
+                    Button {
+                        thermalTuning.applyPreset(preset)
+                    } label: {
+                        Text(shortPresetLabel(preset, strings: perfStrings))
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(active ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.06))
+                            )
+                            .foregroundStyle(active ? Color.accentColor : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func shortPresetLabel(_ preset: ThermalTuningSupport.ThermalPreset, strings: PerformanceStudioStrings) -> String {
+        switch preset {
+        case .systemAuto: return "Auto"
+        case .silent: return strings.presetSilent
+        case .balancedPro: return "Bal."
+        case .maxRender: return "Max"
+        case .turboCool: return "Turbo"
         }
     }
 

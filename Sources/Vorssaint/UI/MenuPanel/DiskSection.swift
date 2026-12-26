@@ -9,6 +9,7 @@ struct DiskSection: View {
     @ObservedObject private var monitor = SystemMonitor.shared
     @ObservedObject private var protection = DiskProtectionService.shared
     @ObservedObject private var thermalSampler = ThermalThrottleSampler.shared
+    @ObservedObject private var inspector = SystemInspectorService.shared
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
     @AppStorage(DefaultsKey.monitorGraphDisk) private var showGraph = true
@@ -55,7 +56,10 @@ struct DiskSection: View {
                 }
             }
             .panelCard()
-            .onAppear(perform: ensureSelectedDisk)
+            .onAppear {
+                ensureSelectedDisk()
+                inspector.refreshStorage()
+            }
             .onChange(of: disks.map(\.id)) { _, _ in ensureSelectedDisk() }
         }
     }
@@ -487,16 +491,44 @@ struct DiskSection: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
-                Button {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.Storage-Settings.extension") {
-                        NSWorkspace.shared.open(url)
+                let inspStrings = FeatureStrings.systemInspector(l10n.language)
+                if let matchedVol = inspector.volumes.first(where: { $0.mountPath == disk.mountPath }) {
+                    HStack(spacing: 8) {
+                        if matchedVol.purgeableGB >= 0.05 {
+                            Text("\(inspStrings.purgeableLabel): \(String(format: "%.1f GB", matchedVol.purgeableGB))")
+                                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(Color.purple)
+                        }
+                        if disk.isInternal {
+                            Text("Snapshots: \(inspector.localSnapshots.count)")
+                                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
                     }
-                } label: {
-                    Label(l10n.s.diskStorageSettings, systemImage: "gearshape")
-                        .font(.system(size: 10.5, weight: .medium))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                HStack(spacing: 6) {
+                    Button {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Storage-Settings.extension") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        Label(l10n.s.diskStorageSettings, systemImage: "gearshape")
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button {
+                        SettingsRouter.shared.page = .hardwareInspector
+                        appDelegate()?.openSettingsWindow()
+                    } label: {
+                        Label("APFS / SMART", systemImage: "internaldrive")
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
             }
         }
     }
