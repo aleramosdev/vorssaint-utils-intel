@@ -146,6 +146,7 @@ private final class FanControlController {
     private var connectionCount = 0
     private var idleGeneration = 0
     private var timer: DispatchSourceTimer?
+    private var lastMemoryPurgeUptime: TimeInterval = -60
 
     init() {
         queue.async { [weak self] in self?.recoverAbandonedControlIfNeeded() }
@@ -310,6 +311,41 @@ private final class FanControlController {
                 completion(true)
             } else {
                 completion(false)
+            }
+        }
+    }
+
+    func purgeMemory(reply: @escaping (Bool) -> Void) {
+        queue.async {
+            guard self.unregisterSession == nil else {
+                reply(false)
+                return
+            }
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - self.lastMemoryPurgeUptime >= 25.0 else {
+                reply(false)
+                return
+            }
+            self.lastMemoryPurgeUptime = now
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/sbin/purge")
+            task.standardOutput = FileHandle.nullDevice
+            task.standardError = FileHandle.nullDevice
+            do {
+                try task.run()
+                let deadline = Date().addingTimeInterval(10.0)
+                while task.isRunning && Date() < deadline {
+                    Thread.sleep(forTimeInterval: 0.05)
+                }
+                if task.isRunning {
+                    task.terminate()
+                    reply(false)
+                    return
+                }
+                reply(task.terminationStatus == 0)
+            } catch {
+                self.log.error("Failed to execute /usr/sbin/purge: \(error.localizedDescription, privacy: .public)")
+                reply(false)
             }
         }
     }
@@ -781,6 +817,10 @@ private final class FanControlSession: NSObject, FanControlXPCProtocol {
 
     func restoreBatteryChargeLimit(withReply reply: @escaping (Data) -> Void) {
         controller.restoreBatteryChargeLimit(reply: reply)
+    }
+
+    func purgeMemory(withReply reply: @escaping (Bool) -> Void) {
+        controller.purgeMemory(reply: reply)
     }
 }
 

@@ -116,6 +116,7 @@ enum FanControlIdentifiers {
     func batteryChargeStatus(withReply reply: @escaping (Data) -> Void)
     func applyBatteryChargeLimit(_ limitPercent: Int, inhibitCharging: Bool, withReply reply: @escaping (Data) -> Void)
     func restoreBatteryChargeLimit(withReply reply: @escaping (Data) -> Void)
+    func purgeMemory(withReply reply: @escaping (Bool) -> Void)
 }
 
 enum FanControlIPC {

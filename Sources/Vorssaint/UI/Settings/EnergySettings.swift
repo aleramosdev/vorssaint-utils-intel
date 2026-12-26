@@ -18,6 +18,10 @@ struct EnergySettings: View {
     @ObservedObject private var chargeLimiter = BatteryChargeLimiterService.shared
     @AppStorage(DefaultsKey.batteryChargeLimitEnabled) private var batteryChargeLimitEnabled = false
     @AppStorage(DefaultsKey.batteryChargeLimitPercent) private var batteryChargeLimitPercent = 80
+    @AppStorage(DefaultsKey.batterySailingEnabled) private var batterySailingEnabled = false
+    @AppStorage(DefaultsKey.batterySailingDropPercent) private var batterySailingDropPercent = 5
+    @AppStorage(DefaultsKey.batteryHeatProtectionEnabled) private var batteryHeatProtectionEnabled = false
+    @AppStorage(DefaultsKey.batteryHeatProtectionMaxC) private var batteryHeatProtectionMaxC = 38
     @AppStorage(DefaultsKey.brightnessControlEnabled) private var brightnessEnabled = false
     @AppStorage(DefaultsKey.brightnessKeysEnabled) private var brightnessKeysEnabled = false
     @AppStorage(DefaultsKey.brightnessOSDEnabled) private var brightnessOSDEnabled = false
@@ -419,6 +423,58 @@ struct EnergySettings: View {
                 case .disabled:
                     EmptyView()
                 }
+
+                Divider()
+
+                let perfStrings = FeatureStrings.performanceStudio(l10n.language)
+                SettingsRow(symbol: "sailboat.fill",
+                            title: perfStrings.batterySailingToggle,
+                            caption: perfStrings.batterySailingCaption,
+                            iconTint: .green) {
+                    HStack(spacing: 8) {
+                        if batterySailingEnabled {
+                            Stepper("-\(BatteryChargeLimitPolicy.sanitizedSailingDrop(batterySailingDropPercent))%",
+                                    value: $batterySailingDropPercent,
+                                    in: BatteryChargeLimitPolicy.minSailingDrop...BatteryChargeLimitPolicy.maxSailingDrop)
+                                .controlSize(.small)
+                                .font(.caption.monospacedDigit())
+                                .onChange(of: batterySailingDropPercent) { _, _ in
+                                    chargeLimiter.syncWithPreferences()
+                                }
+                        }
+                        Toggle(perfStrings.batterySailingToggle, isOn: $batterySailingEnabled)
+                            .labelsHidden()
+                            .onChange(of: batterySailingEnabled) { _, _ in
+                                chargeLimiter.syncWithPreferences()
+                            }
+                    }
+                }
+                .disabled(controlsDisabled)
+
+                SettingsRow(symbol: "thermometer.sun.fill",
+                            title: perfStrings.batteryHeatToggle,
+                            badge: chargeLimiter.heatProtectionActive ? perfStrings.batteryHeatActiveBadge : nil,
+                            caption: perfStrings.batteryHeatCaption,
+                            iconTint: .orange) {
+                    HStack(spacing: 8) {
+                        if batteryHeatProtectionEnabled {
+                            Stepper("\(BatteryChargeLimitPolicy.sanitizedHeatProtectionMaxC(batteryHeatProtectionMaxC)) °C",
+                                    value: $batteryHeatProtectionMaxC,
+                                    in: BatteryChargeLimitPolicy.minHeatProtectionC...BatteryChargeLimitPolicy.maxHeatProtectionC)
+                                .controlSize(.small)
+                                .font(.caption.monospacedDigit())
+                                .onChange(of: batteryHeatProtectionMaxC) { _, _ in
+                                    chargeLimiter.syncWithPreferences()
+                                }
+                        }
+                        Toggle(perfStrings.batteryHeatToggle, isOn: $batteryHeatProtectionEnabled)
+                            .labelsHidden()
+                            .onChange(of: batteryHeatProtectionEnabled) { _, _ in
+                                chargeLimiter.syncWithPreferences()
+                            }
+                    }
+                }
+                .disabled(controlsDisabled)
             }
         }
     }

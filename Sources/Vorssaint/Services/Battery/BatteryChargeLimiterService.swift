@@ -27,6 +27,8 @@ final class BatteryChargeLimiterService: ObservableObject {
     @Published private(set) var status: Status = .disabled
     @Published private(set) var hardwareState: BatteryChargeLimitPolicy.HardwareState?
     @Published private(set) var topUpActive = false
+    @Published private(set) var heatProtectionActive = false
+    @Published private(set) var lastBatteryTempC: Double?
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "dev.aleramos.vorssaint-utils-intel",
                                     category: "battery-charge-limiter")
@@ -505,13 +507,42 @@ final class BatteryChargeLimiterService: ObservableObject {
 
         let mode = currentMode
         let limit = targetLimit
+        let defaults = UserDefaults.standard
+        let sailingEnabled = defaults.bool(forKey: DefaultsKey.batterySailingEnabled)
+        let hysteresis = sailingEnabled
+            ? BatteryChargeLimitPolicy.sanitizedSailingDrop(defaults.integer(forKey: DefaultsKey.batterySailingDropPercent))
+            : BatteryChargeLimitPolicy.hysteresisPercent
+        let heatEnabled = defaults.bool(forKey: DefaultsKey.batteryHeatProtectionEnabled)
+        let heatMaxC: Int? = heatEnabled
+            ? BatteryChargeLimitPolicy.sanitizedHeatProtectionMaxC(defaults.integer(forKey: DefaultsKey.batteryHeatProtectionMaxC))
+            : nil
+        let batteryTempC = Self.readBatteryTemperatureCelsius()
+        lastBatteryTempC = batteryTempC
+        let inhibitedByHeat = heatEnabled
+            && heatMaxC != nil
+            && batteryTempC != nil
+            && BatteryChargeLimitPolicy.shouldInhibitCharging(
+                currentPercent: 0,
+                limitPercent: 100,
+                currentlyInhibited: heatProtectionActive,
+                mode: mode,
+                hysteresisPercent: hysteresis,
+                batteryTempC: batteryTempC,
+                heatProtectionMaxC: heatMaxC
+            )
+        heatProtectionActive = inhibitedByHeat
+
         let shouldInhibit = BatteryChargeLimitPolicy.shouldInhibitCharging(
             currentPercent: batteryInfo.percent,
             limitPercent: limit,
             currentlyInhibited: currentlyInhibited,
-            mode: mode
+            mode: mode,
+            hysteresisPercent: hysteresis,
+            batteryTempC: batteryTempC,
+            heatProtectionMaxC: heatMaxC
         )
-        let bclmTarget = Int(BatteryChargeLimitPolicy.intelBCLMByte(mode: mode, limitPercent: limit))
+        let effectiveBCLMLimit = inhibitedByHeat ? BatteryChargeLimitPolicy.minLimit : limit
+        let bclmTarget = Int(BatteryChargeLimitPolicy.intelBCLMByte(mode: inhibitedByHeat ? .limited : mode, limitPercent: effectiveBCLMLimit))
         let expected = expectedStatus(mode: mode, limit: limit)
 
         if !forceWrite,
@@ -712,5 +743,26 @@ final class BatteryChargeLimiterService: ObservableObject {
             return (pct, onAC)
         }
         return nil
+    }
+
+    static func readBatteryTemperatureCelsius() -> Double? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != IO_OBJECT_NULL else { return nil }
+        defer { IOObjectRelease(service) }
+        guard let rawProp = IORegistryEntryCreateCFProperty(service, "Temperature" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? NSNumber else {
+            return nil
+        }
+        let raw = rawProp.doubleValue
+        // AppleSmartBattery reports temperature in deci-Kelvin on most Macs (e.g. 3050 -> 31.85 °C)
+        // or centi-Celsius on some boards (e.g. 3200 -> 32.0 °C).
+        let celsius: Double
+        if raw > 2500 && raw < 3700 {
+            let fromDeciK = raw / 10.0 - 273.15
+            celsius = (fromDeciK >= 5 && fromDeciK <= 85) ? fromDeciK : (raw / 100.0)
+        } else {
+            celsius = raw / 100.0
+        }
+        return (celsius >= 5 && celsius <= 85) ? celsius : nil
     }
 }

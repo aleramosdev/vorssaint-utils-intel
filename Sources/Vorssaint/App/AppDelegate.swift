@@ -400,6 +400,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         MouseButtonShortcutService.shared.suspend()
         MiddleClickService.shared.suspend()
         MagicMouseProService.shared.suspend()
+        MemoryStudioService.shared.suspend()
+        ThermalTuningService.shared.suspend()
         ScrollInverter.shared.suspend()
         SmoothScrollService.shared.suspend()
         if AppFeature.mouseAcceleration.isAvailable

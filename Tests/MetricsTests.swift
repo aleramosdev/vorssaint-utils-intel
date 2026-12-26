@@ -187,6 +187,9 @@ struct MetricsTests {
             ("magic-mouse-pro", {
                 MagicMouseProTests.run(suite)
             }),
+            ("performance-studio", {
+                PerformanceStudioTests.run(suite)
+            }),
             ("tactile-audio", {
                 TactileAudioTests.run(suite)
             }),

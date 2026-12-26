@@ -26,6 +26,14 @@ enum DefaultsKey {
     static let batteryLimit = "batteryLimitPercent"       // 0 = never
     static let batteryChargeLimitEnabled = "batteryChargeLimitEnabled"
     static let batteryChargeLimitPercent = "batteryChargeLimitTargetPercent" // Int 50...100
+    static let batterySailingEnabled = "batterySailingEnabled" // Bool: hysteresis drop before resuming charge
+    static let batterySailingDropPercent = "batterySailingDropPercent" // Int 2...15
+    static let batteryHeatProtectionEnabled = "batteryHeatProtectionEnabled" // Bool: pause charging if battery gets hot
+    static let batteryHeatProtectionMaxC = "batteryHeatProtectionMaxC" // Int 34...45
+    static let memoryAutoOptimizeProfile = "memoryAutoOptimizeProfile" // String: off/conservative/balanced/tight
+    static let memoryFrozenProcessesJournal = "memoryFrozenProcessesJournal" // Data: [FrozenProcessRecord] JSON
+    static let thermalWatchdogEnabled = "thermalWatchdogEnabled" // Bool: auto 100% fan emergency override
+    static let thermalWatchdogCriticalC = "thermalWatchdogCriticalC" // Int 85...100
     static let keepAwakeAutoStart = "keepAwakeAutoStart"  // start Keep Awake when the app launches
     static let keepAwakeRightClickToggle = "keepAwakeRightClickToggle"
     static let keepAwakeAllowDisplaySleep = "keepAwakeAllowDisplaySleep"
@@ -1345,6 +1353,14 @@ enum Defaults {
         DefaultsKey.batteryLimit: 10,
         DefaultsKey.batteryChargeLimitEnabled: false,
         DefaultsKey.batteryChargeLimitPercent: 80,
+        DefaultsKey.batterySailingEnabled: false,
+        DefaultsKey.batterySailingDropPercent: 5,
+        DefaultsKey.batteryHeatProtectionEnabled: false,
+        DefaultsKey.batteryHeatProtectionMaxC: 38,
+        DefaultsKey.memoryAutoOptimizeProfile: "off",
+        DefaultsKey.memoryFrozenProcessesJournal: Data(),
+        DefaultsKey.thermalWatchdogEnabled: true,
+        DefaultsKey.thermalWatchdogCriticalC: 92,
         DefaultsKey.keepAwakeAutoStart: false,
         DefaultsKey.keepAwakeRightClickToggle: false,
         DefaultsKey.keepAwakeAllowDisplaySleep: false,

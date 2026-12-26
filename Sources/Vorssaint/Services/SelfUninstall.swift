@@ -185,6 +185,8 @@ enum SelfUninstall {
         DockClickService.shared.suspend()
         MiddleClickService.shared.suspend()
         MagicMouseProService.shared.suspend()
+        MemoryStudioService.shared.suspend()
+        ThermalTuningService.shared.suspend()
         QuitProtectionService.shared.suspend()
         PastePlainService.shared.suspend()
         SnippetLibraryService.shared.suspend()

@@ -10,6 +10,13 @@ enum BatteryChargeLimitPolicy {
     static let maxLimit = 100
     static let defaultLimit = 80
     static let hysteresisPercent = 3
+    static let minSailingDrop = 2
+    static let maxSailingDrop = 15
+    static let defaultSailingDrop = 5
+    static let minHeatProtectionC = 34
+    static let maxHeatProtectionC = 45
+    static let defaultHeatProtectionC = 38
+    static let heatProtectionHysteresisC = 2.0
 
     enum Mode: String, Codable, Equatable, Sendable {
         case disabled
@@ -37,18 +44,43 @@ enum BatteryChargeLimitPolicy {
         min(max(value, minLimit), maxLimit)
     }
 
+    static func sanitizedSailingDrop(_ value: Int) -> Int {
+        min(max(value, minSailingDrop), maxSailingDrop)
+    }
+
+    static func sanitizedHeatProtectionMaxC(_ value: Int) -> Int {
+        min(max(value, minHeatProtectionC), maxHeatProtectionC)
+    }
+
     /// Evaluates whether software-assisted charging inhibit (`CH0B`/`CH0C` on
     /// Apple Silicon or fallback on Intel) should pause battery charging right
-    /// now, applying hysteresis so the charger never oscillates at the boundary.
+    /// now, applying configurable Sailing Mode hysteresis and optional thermal
+    /// Heat Protection so the battery stays cool and avoids micro-cycling.
     static func shouldInhibitCharging(currentPercent: Int,
                                       limitPercent: Int,
                                       currentlyInhibited: Bool,
-                                      mode: Mode) -> Bool {
+                                      mode: Mode,
+                                      hysteresisPercent: Int = hysteresisPercent,
+                                      batteryTempC: Double? = nil,
+                                      heatProtectionMaxC: Int? = nil) -> Bool {
+        // Heat Protection pauses charging even during Top-Up if the pack is hot.
+        if mode != .disabled,
+           let tempC = batteryTempC, tempC.isFinite,
+           let maxC = heatProtectionMaxC {
+            let ceiling = Double(sanitizedHeatProtectionMaxC(maxC))
+            if currentlyInhibited && tempC >= (ceiling - heatProtectionHysteresisC) {
+                return true
+            }
+            if tempC >= ceiling {
+                return true
+            }
+        }
         guard mode == .limited else { return false }
         let limit = sanitizedLimit(limitPercent)
         if limit >= maxLimit { return false }
+        let drop = max(1, min(maxSailingDrop, hysteresisPercent))
         if currentlyInhibited {
-            return currentPercent > max(minLimit - 5, limit - hysteresisPercent)
+            return currentPercent > max(minLimit - 5, limit - drop)
         }
         return currentPercent >= limit
     }

@@ -10,8 +10,15 @@ import SwiftUI
 /// reversible, so users keep only what they find useful. The live menu bar
 /// preview stays pinned while the choices that change it scroll under it.
 struct MonitorSettings: View {
+    private enum MonitorTab: String, CaseIterable, Identifiable {
+        case menuBar
+        case performanceStudio
+        var id: String { rawValue }
+    }
+
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
+    @State private var selectedTab: MonitorTab = .menuBar
 
     @AppStorage(DefaultsKey.menuBarCombineTemperatures) private var combineTemperatures = true
     @AppStorage(DefaultsKey.menuBarSeparateMetrics) private var separateMetrics = false
@@ -53,18 +60,29 @@ struct MonitorSettings: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    groupHeading(l10n.s.monitorMenuBarSection, symbol: "menubar.rectangle")
-                    menuBarCard
-                    menuBarStyleCard
-                    groupHeading(l10n.s.monitorPanelSection, symbol: "macwindow")
-                    panelCard
-                    if AppFeature.fanControl.isAvailable {
-                        fanControlCard
-                            .settingsSectionAnchor(.fanControl, cornerRadius: 16)
+                    Picker("", selection: $selectedTab) {
+                        Text(FeatureStrings.performanceStudio(l10n.language).tabMenuBar).tag(MonitorTab.menuBar)
+                        Text(FeatureStrings.performanceStudio(l10n.language).tabPerformanceStudio).tag(MonitorTab.performanceStudio)
                     }
-                    groupHeading(FeatureStrings.monitorLayout(l10n.language).shared, symbol: "slider.horizontal.3")
-                    readingsCard
-                    alertsCard.settingsSectionAnchor(.monitorAlerts, cornerRadius: 16)
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+
+                    if selectedTab == .performanceStudio {
+                        PerformanceStudioSettingsView()
+                    } else {
+                        groupHeading(l10n.s.monitorMenuBarSection, symbol: "menubar.rectangle")
+                        menuBarCard
+                        menuBarStyleCard
+                        groupHeading(l10n.s.monitorPanelSection, symbol: "macwindow")
+                        panelCard
+                        if AppFeature.fanControl.isAvailable {
+                            fanControlCard
+                                .settingsSectionAnchor(.fanControl, cornerRadius: 16)
+                        }
+                        groupHeading(FeatureStrings.monitorLayout(l10n.language).shared, symbol: "slider.horizontal.3")
+                        readingsCard
+                        alertsCard.settingsSectionAnchor(.monitorAlerts, cornerRadius: 16)
+                    }
                 }
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
