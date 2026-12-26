@@ -190,6 +190,9 @@ struct MetricsTests {
             ("performance-studio", {
                 PerformanceStudioTests.run(suite)
             }),
+            ("system-inspector", {
+                SystemInspectorTests.run(suite)
+            }),
             ("tactile-audio", {
                 TactileAudioTests.run(suite)
             }),

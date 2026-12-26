@@ -13,6 +13,7 @@ struct MonitorSettings: View {
     private enum MonitorTab: String, CaseIterable, Identifiable {
         case menuBar
         case performanceStudio
+        case hardwareInspector
         var id: String { rawValue }
     }
 
@@ -63,12 +64,15 @@ struct MonitorSettings: View {
                     Picker("", selection: $selectedTab) {
                         Text(FeatureStrings.performanceStudio(l10n.language).tabMenuBar).tag(MonitorTab.menuBar)
                         Text(FeatureStrings.performanceStudio(l10n.language).tabPerformanceStudio).tag(MonitorTab.performanceStudio)
+                        Text(FeatureStrings.systemInspector(l10n.language).tabHardwareInspector).tag(MonitorTab.hardwareInspector)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
 
                     if selectedTab == .performanceStudio {
                         PerformanceStudioSettingsView()
+                    } else if selectedTab == .hardwareInspector {
+                        SystemInspectorSettingsView()
                     } else {
                         groupHeading(l10n.s.monitorMenuBarSection, symbol: "menubar.rectangle")
                         menuBarCard

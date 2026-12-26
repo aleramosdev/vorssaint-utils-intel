@@ -705,6 +705,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Performance/MemoryStudioSupport.swift
         Sources/Vorssaint/Services/Performance/ThermalTuningSupport.swift
         Sources/Vorssaint/Core/PerformanceStudioStrings.swift
+        Sources/Vorssaint/Services/Inspector/SystemInspectorSupport.swift
+        Sources/Vorssaint/Core/SystemInspectorStrings.swift
         Sources/Vorssaint/Services/Metrics/ThermalAndDiskHealthSupport.swift
         Sources/Vorssaint/Services/MenuBarOrganizer/MenuBarOrganizerSupport.swift
         Sources/Vorssaint/Services/WorkspaceProfiles/WorkspaceProfileSupport.swift
