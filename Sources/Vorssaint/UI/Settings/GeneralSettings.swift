@@ -6,7 +6,14 @@ import ServiceManagement
 
 /// App-wide startup and appearance settings.
 struct GeneralSettings: View {
+    private enum GeneralTab: String, CaseIterable, Identifiable {
+        case basics
+        case swissArmy
+        var id: String { rawValue }
+    }
+
     @ObservedObject private var l10n = L10n.shared
+    @State private var selectedTab: GeneralTab = .basics
     @ObservedObject private var appearance = AppAppearanceController.shared
     @ObservedObject private var hotkeys = HotkeyManager.shared
     @ObservedObject private var workspaces = WorkspaceProfileService.shared
@@ -31,13 +38,24 @@ struct GeneralSettings: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text(l10n.s.tabGeneral).font(.title2.bold())
-                basicsCard
-                appearanceCard
-                workspaceProfilesCard
-                if AppFeature.keepAwake.isAvailable {
-                    shortcutCard
+                Picker("", selection: $selectedTab) {
+                    Text(FeatureStrings.swissArmy(l10n.language).tabGeneralBasics).tag(GeneralTab.basics)
+                    Text(FeatureStrings.swissArmy(l10n.language).tabSwissArmy).tag(GeneralTab.swissArmy)
                 }
-                feedbackCard
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                if selectedTab == .swissArmy {
+                    SwissArmySettingsView()
+                } else {
+                    basicsCard
+                    appearanceCard
+                    workspaceProfilesCard
+                    if AppFeature.keepAwake.isAvailable {
+                        shortcutCard
+                    }
+                    feedbackCard
+                }
             }
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)

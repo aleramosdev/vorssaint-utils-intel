@@ -427,6 +427,31 @@ enum CommandBarCatalog {
                 shortcut: roleShortcut(.colorPicker),
                 run: { _ in afterBeat { ColorSamplerService.shared.pick() } }))
         }
+        let swiss = FeatureStrings.swissArmy(language)
+        entries.append(CommandBarEntry(
+            id: "action.screenRuler",
+            title: swiss.screenRulerTitle,
+            englishTitle: SwissArmyStrings.enUS.screenRulerTitle,
+            subtitle: swiss.tabSwissArmy,
+            keywords: "ruler measure pixel px pt screen",
+            icon: .symbol("ruler"),
+            run: { _ in afterBeat { Task { @MainActor in ScreenRulerService.shared.show() } } }))
+        for host in WakeOnLANService.shared.hosts {
+            entries.append(CommandBarEntry(
+                id: "action.wol.\(host.id.uuidString)",
+                title: "\(swiss.wolWakeButton): \(host.name)",
+                englishTitle: "Wake \(host.name)",
+                subtitle: "Wake-on-LAN • \(host.macAddress)",
+                keywords: "wol wake lan magic packet \(host.name) \(host.macAddress)",
+                icon: .symbol("power"),
+                run: { _ in
+                    WakeOnLANService.shared.sendWakePacket(
+                        to: host,
+                        successLabel: swiss.wolSentLabel,
+                        failureLabel: swiss.wolFailedLabel
+                    )
+                }))
+        }
         if AppFeature.clipboardHistory.isAvailable {
             let clipboard = FeatureStrings.clipboard(language)
             let keepsHistory = UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled)
@@ -1905,6 +1930,16 @@ enum CommandBarCatalog {
                 isAnswer: true,
                 countsUsage: false,
                 run: { _ in copyAnswer(dated.formatted) })
+        }
+        if let dev = SwissArmySupport.evaluateDevToolboxQuery(query) {
+            return CommandBarEntry(
+                id: "dev.result",
+                title: dev.title,
+                subtitle: "\(dev.detail) · \(bar.copyHint)",
+                icon: .symbol(dev.symbol),
+                isAnswer: true,
+                countsUsage: false,
+                run: { _ in copyAnswer(dev.copyValue) })
         }
         return nil
     }

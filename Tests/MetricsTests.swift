@@ -193,6 +193,9 @@ struct MetricsTests {
             ("system-inspector", {
                 SystemInspectorTests.run(suite)
             }),
+            ("swiss-army", {
+                SwissArmyTests.run(suite)
+            }),
             ("tactile-audio", {
                 TactileAudioTests.run(suite)
             }),

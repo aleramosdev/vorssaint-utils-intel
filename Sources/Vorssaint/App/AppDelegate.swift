@@ -208,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         UpdateService.shared.startAutomaticChecks()
         WorkspaceProfileService.shared.start()
+        AutomationRulesService.shared.start()
         WidgetSnapshotPublisher.shared.start()
         NotificationCenter.default.addObserver(self, selector: #selector(appBecameActive),
                                                name: NSApplication.didBecomeActiveNotification, object: nil)

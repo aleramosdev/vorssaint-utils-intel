@@ -34,6 +34,10 @@ enum DefaultsKey {
     static let memoryFrozenProcessesJournal = "memoryFrozenProcessesJournal" // Data: [FrozenProcessRecord] JSON
     static let thermalWatchdogEnabled = "thermalWatchdogEnabled" // Bool: auto 100% fan emergency override
     static let thermalWatchdogCriticalC = "thermalWatchdogCriticalC" // Int 85...100
+    static let automationRulesEnabled = "automationRulesEnabled" // Bool: master switch for Phase 8 smart automations
+    static let automationRulesData = "automationRulesData" // Data: [AutomationRule] JSON
+    static let wolHostsData = "wolHostsData" // Data: [WOLHost] JSON
+    static let hostsProfilesData = "hostsProfilesData" // Data: [HostsProfile] JSON
     static let keepAwakeAutoStart = "keepAwakeAutoStart"  // start Keep Awake when the app launches
     static let keepAwakeRightClickToggle = "keepAwakeRightClickToggle"
     static let keepAwakeAllowDisplaySleep = "keepAwakeAllowDisplaySleep"
@@ -1361,6 +1365,10 @@ enum Defaults {
         DefaultsKey.memoryFrozenProcessesJournal: Data(),
         DefaultsKey.thermalWatchdogEnabled: true,
         DefaultsKey.thermalWatchdogCriticalC: 92,
+        DefaultsKey.automationRulesEnabled: true,
+        DefaultsKey.automationRulesData: Data(),
+        DefaultsKey.wolHostsData: Data(),
+        DefaultsKey.hostsProfilesData: Data(),
         DefaultsKey.keepAwakeAutoStart: false,
         DefaultsKey.keepAwakeRightClickToggle: false,
         DefaultsKey.keepAwakeAllowDisplaySleep: false,
