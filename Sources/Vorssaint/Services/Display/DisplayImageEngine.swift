@@ -533,6 +533,34 @@ final class DisplayImageEngine: ObservableObject {
         }
     }
 
+    /// Completely clears ALL persisted color/gamma/contrast/warmth/blackout/LUT
+    /// adjustments, turns off Night Shift & Solar Schedule, clears software dimming,
+    /// disables grayscale, and restores native macOS ColorSync hardware tables.
+    func resetAllToDefaults() {
+        persistWorkItem?.cancel()
+        persistWorkItem = nil
+        for key in lutLoadGenerationByFingerprint.keys {
+            lutLoadGenerationByFingerprint[key, default: 0] &+= 1
+        }
+        adjustmentsByFingerprint.removeAll()
+        loadedLUTByFingerprint.removeAll()
+        persistAdjustmentsNow()
+
+        UserDefaults.standard.set(false, forKey: DefaultsKey.displayStudioNightScheduleEnabled)
+        UserDefaults.standard.set(false, forKey: DefaultsKey.displayStudioNightUseSolarSchedule)
+        scheduleTimer?.invalidate()
+        scheduleTimer = nil
+
+        DisplayGammaCoordinator.shared.clearAllImageAdjustments()
+        DisplayGammaCoordinator.shared.restoreAllSoftwareDim()
+        if GrayscaleBridge.isAvailable && (vorssaintEnabledForceToGray || GrayscaleBridge.usesForceToGray()) {
+            GrayscaleBridge.setForceToGray(false)
+        }
+        vorssaintEnabledForceToGray = false
+        CGDisplayRestoreColorSyncSettings()
+        DisplayGammaCoordinator.shared.handleColorSyncSettingsRestored()
+    }
+
     // MARK: - CoreGraphics Transfer Table & Grayscale Coordination
 
     private func effectiveAdjustment(for fingerprint: String) -> DisplayStudioSupport.DisplayImageAdjustment {

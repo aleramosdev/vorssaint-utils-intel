@@ -718,6 +718,7 @@ struct UtilitiesSection: View {
         let keyStr = FeatureStrings.keyRemapper(l10n.language)
         let mouseStr = FeatureStrings.magicMouse(l10n.language)
         let dispStr = FeatureStrings.displayStudio(l10n.language)
+        let dispPro = FeatureStrings.displayStudioPro(l10n.language)
         let cols = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
 
         return VStack(alignment: .leading, spacing: 6) {
@@ -735,6 +736,9 @@ struct UtilitiesSection: View {
                 proChip(title: dispStr.pageTitle, symbol: "display.2", tint: .blue) {
                     SettingsRouter.shared.page = .displayStudio
                     appDelegate()?.openSettingsWindow()
+                }
+                proChip(title: dispPro.resetAllDisplaysButton, symbol: "arrow.counterclockwise.circle.fill", tint: .red) {
+                    DisplayStudioService.shared.resetAllDisplaysToMacOSDefaults()
                 }
                 proChip(title: insp.tabHardwareInspector, symbol: "cpu.fill", tint: .teal) {
                     SettingsRouter.shared.page = .hardwareInspector

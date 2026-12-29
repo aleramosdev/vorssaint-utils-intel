@@ -72,6 +72,18 @@ struct DisplayStudioSettings: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
+                if studio.lastStatusMessage == "reset-all-done" || studio.lastStatusMessage == "reset-display-done" {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Color.green)
+                        Text(pro.resetAllDisplaysDone)
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(Color.green)
+                        Spacer()
+                    }
+                    .padding(10)
+                    .background(Color.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
                 if let pending = studio.pendingModeConfirmation {
                     confirmationBanner(pending)
                 }
@@ -139,13 +151,24 @@ struct DisplayStudioSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Button {
-                studio.refresh(probeDDC: true)
-            } label: {
-                Label(strings.refreshDisplays, systemImage: "arrow.clockwise")
+            HStack(spacing: 8) {
+                Button(role: .destructive) {
+                    studio.resetAllDisplaysToMacOSDefaults()
+                } label: {
+                    Label(pro.resetAllDisplaysButton, systemImage: "arrow.counterclockwise.circle.fill")
+                }
+                .buttonStyle(.bordered)
+                .tint(.red)
+                .controlSize(.small)
+
+                Button {
+                    studio.refresh(probeDDC: true)
+                } label: {
+                    Label(strings.refreshDisplays, systemImage: "arrow.clockwise")
+                }
+                .controlSize(.small)
+                .disabled(studio.isProbingDDC)
             }
-            .controlSize(.small)
-            .disabled(studio.isProbingDDC)
         }
     }
 
@@ -262,6 +285,9 @@ struct DisplayStudioSettings: View {
 
     private func displayCard(_ display: DisplayStudioService.ManagedDisplay) -> some View {
         let instantHiDPIActive = virtualDisplays.activeVirtualMirroring(physicalDisplayID: display.id) != nil
+            || virtualDisplays.hasPersistentInstantHiDPI(fingerprint: display.info.fingerprint)
+            || (display.info.mirrorSourceID.map { virtualDisplays.activeDisplayIDs.contains($0) } ?? false)
+        let alreadyNativeBuiltInRetina = display.info.isBuiltIn && display.info.modes.contains(where: \.isHiDPI)
         return SettingsCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 10) {
@@ -319,16 +345,24 @@ struct DisplayStudioSettings: View {
 
                 // Quick action strip per monitor
                 HStack(spacing: 8) {
-                    if !display.info.isVirtual && virtualDisplays.isSupported {
-                        Button {
+                    if !display.info.isVirtual && virtualDisplays.isSupported && (instantHiDPIActive || !alreadyNativeBuiltInRetina) {
+                        Button(role: instantHiDPIActive ? .destructive : nil) {
                             virtualDisplays.toggleInstantHiDPI(for: display.info)
                         } label: {
-                            Label(pro.instantHiDPIButton,
-                                  systemImage: instantHiDPIActive ? "sparkles.rectangle.stack.fill" : "sparkles.rectangle.stack")
+                            Label(instantHiDPIActive ? pro.disableInstantHiDPIButton : pro.instantHiDPIButton,
+                                  systemImage: instantHiDPIActive ? "xmark.circle.fill" : "sparkles.rectangle.stack")
                         }
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(instantHiDPIActive ? .purple : nil)
+                        .tint(instantHiDPIActive ? .red : .purple)
                     }
+
+                    Button {
+                        studio.resetDisplayToMacOSDefaults(display.id)
+                    } label: {
+                        Label(pro.resetDisplayButton, systemImage: "arrow.counterclockwise")
+                    }
+                    .controlSize(.small)
 
                     Button {
                         pipService.openDisplayPiP(

@@ -268,10 +268,26 @@ final class VirtualDisplayManager: ObservableObject {
     /// scaling ladder, mirrors the physical panel onto it, and remembers the
     /// monitor fingerprint so HiDPI survives sleep/wake, re-plug and login.
     func toggleInstantHiDPI(for physical: DisplayModeEngine.LiveDisplayInfo) {
-        if let existing = activeVirtualMirroring(physicalDisplayID: physical.id) {
+        let matchingActive = activeDisplays.filter {
+            $0.mirroredPhysicalID == physical.id
+                || $0.spec.mirrorPhysicalFingerprint == physical.fingerprint
+                || CGDisplayMirrorsDisplay(physical.id) == $0.displayID
+        }
+        if !matchingActive.isEmpty || instantHiDPIFingerprints.contains(physical.fingerprint) {
+            pendingReconnectWork?.cancel()
+            pendingReconnectWork = nil
             instantHiDPIFingerprints.remove(physical.fingerprint)
             persistInstantHiDPIFingerprints()
-            disconnect(id: existing.id, removeSavedSpec: false)
+            for item in matchingActive {
+                disconnect(id: item.id, removeSavedSpec: false)
+            }
+            _ = DisplayModeEngine.setMirroring(displayID: physical.id, mirrorOf: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                if let defaultMode = DisplayModeEngine.nativeDefaultMode(for: physical.id) {
+                    _ = DisplayModeEngine.applyMode(defaultMode, to: physical.id)
+                }
+                DisplayStudioService.shared.refresh(probeDDC: false)
+            }
             return
         }
         instantHiDPIFingerprints.insert(physical.fingerprint)
@@ -335,11 +351,42 @@ final class VirtualDisplayManager: ObservableObject {
     }
 
     func disconnect(id: UUID, removeSavedSpec: Bool = true) {
+        pendingReconnectWork?.cancel()
+        pendingReconnectWork = nil
+        var physicalToRestore: CGDirectDisplayID?
+
         if let active = activeDisplays.first(where: { $0.id == id }) {
+            // Always forget Instant HiDPI auto-reconnect for this monitor so
+            // disconnecting from Tab 2 never causes an infinite auto-respawn loop.
+            if let fp = active.spec.mirrorPhysicalFingerprint {
+                instantHiDPIFingerprints.remove(fp)
+                persistInstantHiDPIFingerprints()
+            }
             if let physicalID = active.mirroredPhysicalID {
+                physicalToRestore = physicalID
+                instantHiDPIFingerprints.remove(DisplayModeEngine.fingerprint(for: physicalID))
+                persistInstantHiDPIFingerprints()
                 _ = DisplayModeEngine.setMirroring(displayID: physicalID, mirrorOf: nil)
             }
+            // Unmirror ANY online display currently mirroring this virtual display
+            // (and unmirror the virtual display itself if mirrored in reverse).
+            for onlineID in DisplayModeEngine.onlineDisplayIDs() {
+                let master = CGDisplayMirrorsDisplay(onlineID)
+                if master == active.displayID || onlineID == active.displayID {
+                    if onlineID != active.displayID {
+                        physicalToRestore = physicalToRestore ?? onlineID
+                        instantHiDPIFingerprints.remove(DisplayModeEngine.fingerprint(for: onlineID))
+                        persistInstantHiDPIFingerprints()
+                    }
+                    _ = DisplayModeEngine.setMirroring(displayID: onlineID, mirrorOf: nil)
+                }
+            }
             DisplayPiPService.shared.closeStreams(for: active.displayID)
+        }
+        if let saved = savedSpecs.first(where: { $0.id == id }),
+           let fp = saved.mirrorPhysicalFingerprint {
+            instantHiDPIFingerprints.remove(fp)
+            persistInstantHiDPIFingerprints()
         }
         retainedHandles.removeValue(forKey: id)
         activeDisplays.removeAll { $0.id == id }
@@ -348,25 +395,42 @@ final class VirtualDisplayManager: ObservableObject {
             savedSpecs.removeAll { $0.id == id }
             persistSpecs()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if let physicalID = physicalToRestore, CGDisplayIsOnline(physicalID) != 0 {
+                _ = DisplayModeEngine.setMirroring(displayID: physicalID, mirrorOf: nil)
+            }
             DisplayStudioService.shared.refresh(probeDDC: false)
         }
     }
 
     /// Cleanly disconnects all active virtual displays before app termination
-    /// so no orphan displays remain registered in WindowServer.
-    func disconnectAll() {
+    /// or full Display Studio reset so no orphan displays remain registered in WindowServer.
+    func disconnectAll(clearSavedSpecs: Bool = false) {
         pendingReconnectWork?.cancel()
         pendingReconnectWork = nil
+        if clearSavedSpecs {
+            instantHiDPIFingerprints.removeAll()
+            persistInstantHiDPIFingerprints()
+            savedSpecs.removeAll()
+            persistSpecs()
+        }
         for observer in reconnectObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             NotificationCenter.default.removeObserver(observer)
         }
         reconnectObservers.removeAll()
+        let virtualIDs = Set(activeDisplays.map(\.displayID))
+        for onlineID in DisplayModeEngine.onlineDisplayIDs() {
+            let master = CGDisplayMirrorsDisplay(onlineID)
+            if virtualIDs.contains(master) || virtualIDs.contains(onlineID) {
+                _ = DisplayModeEngine.setMirroring(displayID: onlineID, mirrorOf: nil)
+            }
+        }
         for active in activeDisplays {
             if let physicalID = active.mirroredPhysicalID {
                 _ = DisplayModeEngine.setMirroring(displayID: physicalID, mirrorOf: nil)
             }
+            DisplayPiPService.shared.closeStreams(for: active.displayID)
         }
         retainedHandles.removeAll()
         activeDisplays.removeAll()

@@ -249,6 +249,61 @@ enum DisplayModeEngine {
         return CGCompleteDisplayConfiguration(config, .permanently) == .success
     }
 
+    /// Atomically disables mirroring on EVERY online display so no display
+    /// remains stuck as a hardware/virtual mirror slave.
+    @discardableResult
+    static func unmirrorAllDisplays() -> Bool {
+        let ids = onlineDisplayIDs()
+        let mirrored = ids.filter { id in
+            let master = CGDisplayMirrorsDisplay(id)
+            return master != kCGNullDirectDisplay && master != id
+        }
+        guard !mirrored.isEmpty else { return true }
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success, let config else { return false }
+        for id in mirrored {
+            _ = CGConfigureDisplayMirrorOfDisplay(config, id, kCGNullDirectDisplay)
+        }
+        return CGCompleteDisplayConfiguration(config, .permanently) == .success
+    }
+
+    /// Returns the macOS hardware/factory default desktop mode for `displayID`
+    /// (`kDisplayModeDefaultFlag` when advertised, otherwise the best native-aspect
+    /// HiDPI or native pixel desktop mode).
+    static func nativeDefaultMode(for displayID: CGDirectDisplayID) -> DisplayStudioSupport.ModeDescriptor? {
+        let rawModes = copyAllModes(for: displayID)
+        let desktopRaw = rawModes.filter { $0.isUsableForDesktopGUI() }
+        let defaultFlag = UInt32(kDisplayModeDefaultFlag)
+        let flagged = desktopRaw.filter { ($0.ioFlags & defaultFlag) != 0 }
+        if let bestFlagged = flagged.max(by: { lhs, rhs in
+            let lHiDPI = lhs.pixelWidth > lhs.width
+            let rHiDPI = rhs.pixelWidth > rhs.width
+            if lHiDPI != rHiDPI { return !lHiDPI && rHiDPI }
+            if lhs.refreshRate != rhs.refreshRate { return lhs.refreshRate < rhs.refreshRate }
+            return (lhs.pixelWidth * lhs.pixelHeight) < (rhs.pixelWidth * rhs.pixelHeight)
+        }) {
+            return describe(mode: bestFlagged)
+        }
+
+        let descriptors = desktopRaw.map(describe(mode:))
+        guard !descriptors.isEmpty else { return nil }
+        let maxPxW = descriptors.map(\.pixelWidth).max() ?? 0
+        let maxPxH = descriptors.map(\.pixelHeight).max() ?? 0
+        // Prefer exact native backing pixel HiDPI mode (e.g. 2560x1440 @ 5120x2880 on 5K iMac)
+        let nativeHiDPI = descriptors.filter {
+            $0.isHiDPI && $0.pixelWidth == maxPxW && $0.pixelHeight == maxPxH
+        }
+        if let best = nativeHiDPI.max(by: { $0.refreshRate < $1.refreshRate }) {
+            return best
+        }
+        // Fallback to native 1x resolution with highest refresh rate
+        let native1x = descriptors.filter { $0.width == maxPxW && $0.height == maxPxH }
+        if let best = native1x.max(by: { $0.refreshRate < $1.refreshRate }) {
+            return best
+        }
+        return descriptors.max { ($0.pixelWidth * $0.pixelHeight) < ($1.pixelWidth * $1.pixelHeight) }
+    }
+
     private typealias ConfigureDisplayRotationFn = @convention(c) (CGDisplayConfigRef?, CGDirectDisplayID, Int32) -> CGError
     private typealias SetDisplayRotationFn = @convention(c) (CGDirectDisplayID, Int32) -> CGError
 

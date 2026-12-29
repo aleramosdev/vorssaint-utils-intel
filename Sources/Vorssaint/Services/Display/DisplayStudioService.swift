@@ -92,6 +92,7 @@ final class DisplayStudioService: ObservableObject {
     private var screenObserver: NSObjectProtocol?
     private var revertTimer: Timer?
     private var lastAutoAppliedTopology: String?
+    private var initialBaselineModeByFingerprint: [String: DisplayStudioSupport.ModeDescriptor] = [:]
     private var started = false
 
     /// Hook populated by Phase 2 (`VirtualDisplayManager`) so virtual displays
@@ -165,7 +166,11 @@ final class DisplayStudioService: ObservableObject {
         let liveInfos = DisplayModeEngine.snapshotAllDisplays(virtualDisplayIDs: virtualIDs)
         let currentDDC = endpointLock.withLock { cachedDDCByDisplayID }
         displays = liveInfos.map { info in
-            ManagedDisplay(info: info, ddc: currentDDC[info.id] ?? DDCState())
+            if !info.isVirtual, !info.isMirrored, let mode = info.currentMode,
+               initialBaselineModeByFingerprint[info.fingerprint] == nil {
+                initialBaselineModeByFingerprint[info.fingerprint] = mode
+            }
+            return ManagedDisplay(info: info, ddc: currentDDC[info.id] ?? DDCState())
         }
         let onlineIDs = Set(liveInfos.map(\.id))
         let prevCount = disconnectedDisplays.count
@@ -650,6 +655,119 @@ final class DisplayStudioService: ObservableObject {
             }
         }
         refresh(probeDDC: false)
+    }
+
+    // MARK: - Complete Revert & Panic Restore to Native macOS Defaults
+
+    /// Reverts a single monitor back to native macOS defaults: tears down any
+    /// Instant HiDPI virtual mirror, unmirrors, restores 0° rotation, restores
+    /// macOS factory default resolution, resets ICC profile and clears all
+    /// color/gamma/LUT/blackout adjustments.
+    func resetDisplayToMacOSDefaults(_ displayID: CGDirectDisplayID) {
+        if pendingModeConfirmation?.displayID == displayID {
+            confirmPendingMode()
+        }
+
+        if let activeVirtual = VirtualDisplayManager.shared.activeDisplays.first(where: { $0.displayID == displayID }) {
+            VirtualDisplayManager.shared.disconnect(id: activeVirtual.id, removeSavedSpec: true)
+            return
+        }
+
+        let liveInfo = displays.first(where: { $0.id == displayID })?.info
+        let fp = liveInfo?.fingerprint ?? DisplayModeEngine.fingerprint(for: displayID)
+
+        if let info = liveInfo,
+           VirtualDisplayManager.shared.activeVirtualMirroring(physicalDisplayID: displayID) != nil
+           || VirtualDisplayManager.shared.hasPersistentInstantHiDPI(fingerprint: fp) {
+            VirtualDisplayManager.shared.toggleInstantHiDPI(for: info)
+        }
+
+        // Unmirror this display and anything mirroring it.
+        _ = DisplayModeEngine.setMirroring(displayID: displayID, mirrorOf: nil)
+        for other in DisplayModeEngine.onlineDisplayIDs() where CGDisplayMirrorsDisplay(other) == displayID {
+            _ = DisplayModeEngine.setMirroring(displayID: other, mirrorOf: nil)
+        }
+
+        // Reset color, LUT, blackout, software dimming and ICC profile.
+        DisplayImageEngine.shared.resetDisplay(displayID: displayID, fingerprint: fp)
+        _ = DisplayGammaCoordinator.shared.setSoftwareDim(for: displayID, fingerprint: fp, value: 1.0)
+        _ = DisplayColorProfileEngine.resetToDefaultProfile(for: displayID)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, CGDisplayIsOnline(displayID) != 0 else { return }
+            _ = DisplayModeEngine.setRotation(.deg0, for: displayID)
+            if let defaultMode = DisplayModeEngine.nativeDefaultMode(for: displayID)
+                ?? self.initialBaselineModeByFingerprint[fp] {
+                _ = DisplayModeEngine.applyMode(defaultMode, to: displayID)
+            }
+            CGDisplayRestoreColorSyncSettings()
+            self.lastStatusMessage = "reset-display-done"
+            self.refresh(probeDDC: false)
+        }
+    }
+
+    /// Master 1-click panic restore: destroys ALL virtual displays & Instant HiDPI
+    /// auto-reconnect rules, stops PiP, reconnects any soft-disconnected displays,
+    /// unmirrors EVERY monitor, resets rotation to 0°, restores macOS factory
+    /// default resolutions & clean side-by-side arrangement, resets all Color/Gamma/
+    /// LUT/Blackout/Night Shift/Solar/ICC settings, and turns off brightness sync.
+    func resetAllDisplaysToMacOSDefaults() {
+        confirmPendingMode()
+        DisplayPiPService.shared.stopAll()
+        VirtualDisplayManager.shared.disconnectAll(clearSavedSpecs: true)
+
+        for record in disconnectedDisplays {
+            _ = DisplayModeEngine.setDisplayEnabled(true, displayID: record.id)
+        }
+        disconnectedDisplays.removeAll()
+        persistDisconnectedDisplays()
+
+        _ = DisplayModeEngine.unmirrorAllDisplays()
+        DisplayImageEngine.shared.resetAllToDefaults()
+
+        UserDefaults.standard.set(false, forKey: DefaultsKey.brightnessSyncAcrossDisplays)
+        UserDefaults.standard.set(false, forKey: DefaultsKey.extraBrightnessExternalEnabled)
+        lastAppliedProfileName = nil
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self else { return }
+            _ = DisplayModeEngine.unmirrorAllDisplays()
+            let physicalIDs = DisplayModeEngine.onlineDisplayIDs()
+            for id in physicalIDs {
+                _ = DisplayModeEngine.setRotation(.deg0, for: id)
+                if let defaultMode = DisplayModeEngine.nativeDefaultMode(for: id) {
+                    _ = DisplayModeEngine.applyMode(defaultMode, to: id)
+                }
+                _ = DisplayColorProfileEngine.resetToDefaultProfile(for: id)
+            }
+
+            // Make built-in display primary if present, then arrange side-by-side cleanly.
+            if let builtIn = physicalIDs.first(where: { CGDisplayIsBuiltin($0) != 0 }) {
+                _ = DisplayModeEngine.setPrimaryDisplay(builtIn)
+            }
+            if physicalIDs.count >= 2 {
+                let ordered = physicalIDs.sorted { lhs, rhs in
+                    let lMain = CGDisplayIsMain(lhs) != 0
+                    let rMain = CGDisplayIsMain(rhs) != 0
+                    if lMain != rMain { return lMain }
+                    return lhs < rhs
+                }
+                var cursorX: Int32 = 0
+                var origins: [(CGDirectDisplayID, Int32, Int32)] = []
+                for id in ordered {
+                    let bounds = CGDisplayBounds(id)
+                    let width = Int32(max(800, bounds.width.rounded()))
+                    origins.append((id, cursorX, 0))
+                    cursorX += width
+                }
+                _ = DisplayModeEngine.applyOrigins(origins)
+            }
+
+            CGDisplayRestoreColorSyncSettings()
+            DisplayGammaCoordinator.shared.handleColorSyncSettingsRestored()
+            self.lastStatusMessage = "reset-all-done"
+            self.refresh(probeDDC: false)
+        }
     }
 
     // MARK: - ColorSync ICC Profiles

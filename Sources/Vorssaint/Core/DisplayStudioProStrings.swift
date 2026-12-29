@@ -61,6 +61,10 @@ struct DisplayStudioProStrings {
     let dummyPresetSidecar43: String
     let dummyPresetUltrawide: String
     let instantHiDPIAutoReconnectNote: String
+    let resetAllDisplaysButton: String
+    let resetAllDisplaysDone: String
+    let resetDisplayButton: String
+    let disableInstantHiDPIButton: String
 
     static func localized(_ language: AppLanguage) -> Self {
         switch language {
@@ -136,7 +140,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "1440p Remote",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Auto-reconnects after sleep, wake and login"
+        instantHiDPIAutoReconnectNote: "Auto-reconnects after sleep, wake and login",
+        resetAllDisplaysButton: "Reset All to macOS Default",
+        resetAllDisplaysDone: "All displays restored to macOS defaults.",
+        resetDisplayButton: "Restore Default",
+        disableInstantHiDPIButton: "Disable Instant HiDPI"
     )
 
     static let ptBR = Self(
@@ -193,7 +201,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "Acesso Remoto 1440p",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Reconecta automaticamente após repouso e login"
+        instantHiDPIAutoReconnectNote: "Reconecta automaticamente após repouso e login",
+        resetAllDisplaysButton: "Reverter Tudo ao Padrão",
+        resetAllDisplaysDone: "Todas as telas foram restauradas ao padrão do macOS.",
+        resetDisplayButton: "Restaurar Padrão",
+        disableInstantHiDPIButton: "Desativar HiDPI Instantâneo"
     )
 
     static let tr = Self(
@@ -250,7 +262,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "1440p Uzak Erişim",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Uyku, uyanma ve oturum sonrası otomatik bağlanır"
+        instantHiDPIAutoReconnectNote: "Uyku, uyanma ve oturum sonrası otomatik bağlanır",
+        resetAllDisplaysButton: "Tümünü macOS Varsayılanına Sıfırla",
+        resetAllDisplaysDone: "Tüm ekranlar macOS varsayılanlarına döndürüldü.",
+        resetDisplayButton: "Varsayılana Dön",
+        disableInstantHiDPIButton: "Anında HiDPI'yi Kapat"
     )
 
     static let ru = Self(
@@ -307,7 +323,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "Удалённый 1440p",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Автоподключение после сна и входа в систему"
+        instantHiDPIAutoReconnectNote: "Автоподключение после сна и входа в систему",
+        resetAllDisplaysButton: "Сбросить все экраны по умолчанию",
+        resetAllDisplaysDone: "Все экраны восстановлены к настройкам macOS.",
+        resetDisplayButton: "По умолчанию",
+        disableInstantHiDPIButton: "Выключить Instant HiDPI"
     )
 
     static let es = Self(
@@ -364,7 +384,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "Remoto 1440p",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Se reconecta automáticamente tras reposo e inicio"
+        instantHiDPIAutoReconnectNote: "Se reconecta automáticamente tras reposo e inicio",
+        resetAllDisplaysButton: "Restaurar todo a macOS",
+        resetAllDisplaysDone: "Todas las pantallas se restauraron a los valores de macOS.",
+        resetDisplayButton: "Restaurar",
+        disableInstantHiDPIButton: "Desactivar HiDPI instantáneo"
     )
 
     static let sk = Self(
@@ -421,7 +445,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "Vzdialený 1440p",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Automatické obnovenie po spánku a prihlásení"
+        instantHiDPIAutoReconnectNote: "Automatické obnovenie po spánku a prihlásení",
+        resetAllDisplaysButton: "Obnoviť všetky na predvolené",
+        resetAllDisplaysDone: "Všetky displeje boli obnovené na predvolené macOS.",
+        resetDisplayButton: "Obnoviť predvolené",
+        disableInstantHiDPIButton: "Vypnúť okamžité HiDPI"
     )
 
     static let de = Self(
@@ -478,7 +506,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "1440p Remote",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Verbindet nach Ruhezustand und Anmeldung automatisch neu"
+        instantHiDPIAutoReconnectNote: "Verbindet nach Ruhezustand und Anmeldung automatisch neu",
+        resetAllDisplaysButton: "Alle auf macOS-Standard zurücksetzen",
+        resetAllDisplaysDone: "Alle Bildschirme auf macOS-Standard zurückgesetzt.",
+        resetDisplayButton: "Standard wiederherstellen",
+        disableInstantHiDPIButton: "Sofort-HiDPI deaktivieren"
     )
 
     static let fr = Self(
@@ -535,7 +567,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "Accès distant 1440p",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Reconnexion automatique après veille et ouverture"
+        instantHiDPIAutoReconnectNote: "Reconnexion automatique après veille et ouverture",
+        resetAllDisplaysButton: "Tout réinitialiser (macOS)",
+        resetAllDisplaysDone: "Tous les écrans ont été réinitialisés par défaut.",
+        resetDisplayButton: "Réinitialiser",
+        disableInstantHiDPIButton: "Désactiver HiDPI instantané"
     )
 
     static let it = Self(
@@ -592,7 +628,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "Remoto 1440p",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Riconnessione automatica dopo stop e accesso"
+        instantHiDPIAutoReconnectNote: "Riconnessione automatica dopo stop e accesso",
+        resetAllDisplaysButton: "Ripristina tutto a macOS",
+        resetAllDisplaysDone: "Tutti gli schermi sono stati ripristinati ai valori macOS.",
+        resetDisplayButton: "Ripristina",
+        disableInstantHiDPIButton: "Disattiva HiDPI istantaneo"
     )
 
     static let ja = Self(
@@ -649,7 +689,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "1440p リモート",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "ウルトラワイド 21:9",
-        instantHiDPIAutoReconnectNote: "スリープ解除・ログイン後に自動再接続"
+        instantHiDPIAutoReconnectNote: "スリープ解除・ログイン後に自動再接続",
+        resetAllDisplaysButton: "すべて macOS 標準に戻す",
+        resetAllDisplaysDone: "すべてのディスプレイを macOS 標準に戻しました。",
+        resetDisplayButton: "標準に戻す",
+        disableInstantHiDPIButton: "即時 HiDPI をオフ"
     )
 
     static let ko = Self(
@@ -706,7 +750,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "1440p 원격용",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "울트라와이드 21:9",
-        instantHiDPIAutoReconnectNote: "잠자기 해제 및 로그인 후 자동 재연결"
+        instantHiDPIAutoReconnectNote: "잠자기 해제 및 로그인 후 자동 재연결",
+        resetAllDisplaysButton: "모든 디스플레이 macOS 기본값 복원",
+        resetAllDisplaysDone: "모든 디스플레이가 macOS 기본값으로 복원되었습니다.",
+        resetDisplayButton: "기본값 복원",
+        disableInstantHiDPIButton: "즉시 HiDPI 끄기"
     )
 
     static let uk = Self(
@@ -763,7 +811,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "Віддалений 1440p",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "Ultrawide 21:9",
-        instantHiDPIAutoReconnectNote: "Автопідключення після сну та входу"
+        instantHiDPIAutoReconnectNote: "Автопідключення після сну та входу",
+        resetAllDisplaysButton: "Скинути всі екрани до macOS",
+        resetAllDisplaysDone: "Усі дисплеї відновлено до стандартних налаштувань macOS.",
+        resetDisplayButton: "Відновити стандарт",
+        disableInstantHiDPIButton: "Вимкнути миттєвий HiDPI"
     )
 
     static let zhHans = Self(
@@ -820,7 +872,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "1440p 远程",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "带鱼屏 21:9",
-        instantHiDPIAutoReconnectNote: "睡眠唤醒和登录后自动重连"
+        instantHiDPIAutoReconnectNote: "睡眠唤醒和登录后自动重连",
+        resetAllDisplaysButton: "全部恢复 macOS 默认",
+        resetAllDisplaysDone: "所有显示器已恢复为 macOS 默认设置。",
+        resetDisplayButton: "恢复默认",
+        disableInstantHiDPIButton: "关闭即时 HiDPI"
     )
 
     static let zhTW = Self(
@@ -877,7 +933,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "1440p 遠端",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "超寬螢幕 21:9",
-        instantHiDPIAutoReconnectNote: "休眠喚醒與登入後自動重連"
+        instantHiDPIAutoReconnectNote: "休眠喚醒與登入後自動重連",
+        resetAllDisplaysButton: "全部恢復 macOS 預設",
+        resetAllDisplaysDone: "所有顯示器已恢復為 macOS 預設設定。",
+        resetDisplayButton: "恢復預設",
+        disableInstantHiDPIButton: "關閉即時 HiDPI"
     )
 
     static let zhHK = Self(
@@ -934,7 +994,11 @@ struct DisplayStudioProStrings {
         dummyPresetRemote1440: "1440p 遙距",
         dummyPresetSidecar43: "iPad / Sidecar 4:3",
         dummyPresetUltrawide: "超闊螢幕 21:9",
-        instantHiDPIAutoReconnectNote: "睡眠喚醒同登入後自動重連"
+        instantHiDPIAutoReconnectNote: "睡眠喚醒同登入後自動重連",
+        resetAllDisplaysButton: "全部還原 macOS 預設",
+        resetAllDisplaysDone: "所有顯示器已還原做 macOS 預設設定。",
+        resetDisplayButton: "還原預設",
+        disableInstantHiDPIButton: "關閉即時 HiDPI"
     )
 }
 
